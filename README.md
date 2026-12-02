@@ -10,8 +10,11 @@
 ## Изисквания
 
 - Python 3.13
-- [uv](https://docs.astral.sh/uv/)
-- Docker (или podman-compose) за локалния PostgreSQL 18
+- [uv](https://docs.astral.sh/uv/) — след инсталация отвори нов терминал, за да
+  влезе в PATH
+- PostgreSQL 18: или през Docker (`compose.dev.yaml`), или инсталиран нативно.
+  Без Docker скриптът не вдига база, а ползва `DB_*` от `.env`.
+  `reset-db` работи само с Docker, защото само той държи тома.
 
 ## Старт
 

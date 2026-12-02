@@ -38,16 +38,34 @@ def uv() -> str:
     return found
 
 
-def compose() -> list[str]:
+def compose(*, required: bool) -> list[str] | None:
+    """The compose command, or None when there is none and the DB is external.
+
+    Docker is one way to get PostgreSQL, not the only one: a natively installed
+    server with the same DB_* values works just as well. Only reset-db truly
+    needs compose, because only it owns the volume.
+    """
     if shutil.which("docker"):
-        return ["docker", "compose", "-f", str(COMPOSE_FILE)]
+        return ["docker", "compose", "-f", COMPOSE_FILE.name]
     if shutil.which("podman-compose"):
-        return ["podman-compose", "-f", str(COMPOSE_FILE)]
-    sys.exit("Няма docker или podman-compose. Вдигни PostgreSQL 18 сам и попълни DB_* в .env.")
+        return ["podman-compose", "-f", COMPOSE_FILE.name]
+    message = "Няма docker или podman-compose."
+    if required:
+        sys.exit(f"{message} Тази команда работи само с контейнер.")
+    print(f"{message} Разчитам на PostgreSQL 18, вдигнат от теб, с DB_* от .env.")
+    return None
+
+
+def database_up(*, required: bool = False) -> None:
+    tool = compose(required=required)
+    if tool is not None:
+        run([*tool, "up", "-d", "--wait"])
 
 
 def manage(args: list[str]) -> None:
-    run([uv(), "run", "--env-file", str(ENV_FILE), "python", "manage.py", *args])
+    # Relative on purpose: on Windows, uv --env-file eats the backslashes of an
+    # absolute path. run() sets cwd=ROOT anyway.
+    run([uv(), "run", "--env-file", ENV_FILE.name, "python", "manage.py", *args])
 
 
 def write_env_file() -> None:
@@ -69,26 +87,30 @@ def write_env_file() -> None:
 def cmd_setup() -> None:
     write_env_file()
     run([uv(), "sync"])
-    run([*compose(), "up", "-d", "--wait"])
+    database_up()
     manage(["migrate"])
     print("\nГотово. Пусни: python scripts/dev.py start")
 
 
 def cmd_start() -> None:
-    run([*compose(), "up", "-d", "--wait"])
+    database_up()
     manage(["runserver"])
 
 
 def cmd_test() -> None:
-    run([uv(), "run", "--env-file", str(ENV_FILE), "pytest"])
+    database_up()
+    run([uv(), "run", "--env-file", ENV_FILE.name, "pytest"])
 
 
 def cmd_reset_db() -> None:
+    tool = compose(required=True)
+    if tool is None:  # pragma: no cover - compose(required=True) has already exited
+        return
     answer = input("Това трие локалната база напълно. Пиши 'да' за продължение: ")
     if answer.strip().lower() != "да":
         sys.exit("Отказано.")
-    run([*compose(), "down", "-v"])
-    run([*compose(), "up", "-d", "--wait"])
+    run([*tool, "down", "-v"])
+    run([*tool, "up", "-d", "--wait"])
     manage(["migrate"])
 
 
