@@ -1,0 +1,168 @@
+"""Behaviours 9, 10, 11, 12: what "verified" means and who may say it."""
+
+from __future__ import annotations
+
+import datetime as dt
+import shutil
+from pathlib import Path
+
+import pytest
+from django.conf import settings
+from django.core.management import CommandError, call_command
+
+from apps.content.loading import ContentError, read_content
+from apps.content.models import Day
+from apps.content.services import days_for_child, load_content
+
+pytestmark = pytest.mark.django_db
+
+REAL_CONTENT = Path(settings.CONTENT_DIR)
+
+
+@pytest.fixture
+def content_copy(tmp_path: Path) -> Path:
+    target = tmp_path / "content"
+    shutil.copytree(REAL_CONTENT, target)
+    return target
+
+
+def sign_off(path: Path, day: Day, *, by: str = "Rosen", digest: str | None = None) -> None:
+    """Write a review block by hand, the way verify_content would."""
+    text = path.read_text(encoding="utf-8")
+    block = (
+        "[review]\n"
+        f'reviewed_by = "{by}"\n'
+        f'reviewed_on = "{dt.date(2026, 12, 2).isoformat()}"\n'
+        f'reviewed_hash = "{digest or day.current_hash}"\n'
+    )
+    marker = text.index("[review]")
+    path.write_text(text[:marker] + block, encoding="utf-8")
+
+
+# --- 9: no sources, no sign-off -------------------------------------------
+
+
+def test_a_day_without_sources_cannot_be_verified(content_copy: Path) -> None:
+    load_content(content_copy)
+    day_one = Day.objects.get(number=1)
+    assert day_one.sources == []
+    sign_off(content_copy / "days" / "day-01.toml", day_one)
+
+    problems = []
+    with pytest.raises(ContentError) as error:
+        read_content(content_copy)
+    problems = error.value.problems
+    assert any("needs at least one source" in problem for problem in problems)
+
+
+def test_verify_command_refuses_a_day_without_sources() -> None:
+    call_command("load_content")
+    with pytest.raises(CommandError, match="няма източници"):
+        call_command("verify_content", "--day", "1", "--by", "Rosen")
+
+
+def test_verify_command_refuses_an_unknown_day() -> None:
+    call_command("load_content")
+    with pytest.raises(CommandError, match="Няма ден 99"):
+        call_command("verify_content", "--day", "99", "--by", "Rosen")
+
+
+# --- 11: an edit after the sign-off unverifies the day ---------------------
+
+
+def test_a_signed_day_is_verified(content_copy: Path) -> None:
+    load_content(content_copy)
+    day_two = Day.objects.get(number=2)
+    assert not day_two.is_verified
+
+    sign_off(content_copy / "days" / "day-02.toml", day_two)
+    load_content(content_copy)
+
+    assert Day.objects.get(number=2).is_verified
+
+
+def test_editing_a_verified_day_unverifies_it(content_copy: Path) -> None:
+    load_content(content_copy)
+    path = content_copy / "days" / "day-02.toml"
+    sign_off(path, Day.objects.get(number=2))
+    load_content(content_copy)
+    assert Day.objects.get(number=2).is_verified
+
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("най-скучната част", "най-скучното нещо"),
+        encoding="utf-8",
+    )
+    load_content(content_copy)
+
+    day_two = Day.objects.get(number=2)
+    assert not day_two.is_verified
+    assert day_two.reviewed_by == "Rosen", "следата кой е проверявал остава"
+
+
+def test_reflowing_whitespace_does_not_unverify_a_day(content_copy: Path) -> None:
+    load_content(content_copy)
+    path = content_copy / "days" / "day-02.toml"
+    sign_off(path, Day.objects.get(number=2))
+    load_content(content_copy)
+
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("Зидан е известен", "Зидан  е  известен"),
+        encoding="utf-8",
+    )
+    load_content(content_copy)
+    assert Day.objects.get(number=2).is_verified
+
+
+def test_a_wrong_hash_is_not_a_sign_off(content_copy: Path) -> None:
+    load_content(content_copy)
+    sign_off(
+        content_copy / "days" / "day-02.toml",
+        Day.objects.get(number=2),
+        digest="f" * 64,
+    )
+    load_content(content_copy)
+    assert not Day.objects.get(number=2).is_verified
+
+
+def test_a_hash_that_is_not_a_digest_is_refused(content_copy: Path) -> None:
+    load_content(content_copy)
+    sign_off(
+        content_copy / "days" / "day-02.toml", Day.objects.get(number=2), digest="да, прочетох го"
+    )
+    with pytest.raises(ContentError, match="problem"):
+        read_content(content_copy)
+
+
+# --- 12: loading never signs anything off ---------------------------------
+
+
+def test_loading_never_marks_anything_as_verified() -> None:
+    call_command("load_content")
+    assert not any(day.is_verified for day in Day.objects.all())
+    assert Day.objects.exclude(reviewed_by="").count() == 0
+
+
+def test_the_shipped_content_starts_unverified() -> None:
+    """Историите са писани от AI и не са сверени. Всички дни тръгват непроверени."""
+    call_command("load_content")
+    assert Day.objects.count() > 0
+    assert all(not day.is_verified for day in Day.objects.all())
+
+
+# --- 10: unverified content never reaches a child in production ------------
+
+
+def test_unverified_days_are_hidden_when_debug_is_off(content_copy: Path, settings) -> None:
+    load_content(content_copy)
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    assert days_for_child() == []
+
+    sign_off(content_copy / "days" / "day-02.toml", Day.objects.get(number=2))
+    load_content(content_copy)
+    assert [day.number for day in days_for_child()] == [2]
+
+
+def test_unverified_days_are_shown_in_development(content_copy: Path, settings) -> None:
+    load_content(content_copy)
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    assert len(days_for_child()) == Day.objects.count()

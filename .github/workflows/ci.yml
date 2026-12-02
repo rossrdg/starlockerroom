@@ -66,5 +66,11 @@ jobs:
       - name: Migrations are complete
         run: uv run python manage.py makemigrations --check --dry-run
 
+      - name: Content files are valid
+        # No --require-media on purpose: the clips live outside the repository,
+        # so CI will never have them. The owner checks the videos himself with
+        # load_content --require-media before a pilot.
+        run: uv run python manage.py load_content --check
+
       - name: Tests
         run: uv run pytest

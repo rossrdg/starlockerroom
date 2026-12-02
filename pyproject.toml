@@ -34,12 +34,24 @@ select = [
     "T20",  # no print / pprint
     "RUF",
 ]
+ignore = [
+    # Hunting for Latin/Cyrillic look-alikes makes sense in a Latin-script
+    # codebase. Here every string a child or parent reads is Bulgarian, so the
+    # rule fires on each of them. Switched off for strings and docstrings,
+    # kept for comments (RUF003) - comments stay English, as the convention says.
+    "RUF001",
+    "RUF002",
+]
 
 [tool.ruff.lint.per-file-ignores]
 # assert is the point of a test; S105/S106 are the obvious fake passwords in them.
 "tests/*" = ["S101", "S105", "S106"]
 # dev.py prints to the terminal, runs tooling, and speaks Bulgarian to its only user.
 "scripts/dev.py" = ["T20", "S603", "S607", "RUF001", "RUF002"]
+# Django declares Meta and ModelAdmin options as lists by convention; RUF012
+# wants ClassVar annotations on all of them, which only adds noise here.
+"apps/*/models.py" = ["RUF012"]
+"apps/*/admin.py" = ["RUF012"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
