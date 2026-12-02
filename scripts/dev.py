@@ -115,7 +115,8 @@ def cmd_reset_db() -> None:
 
 
 def cmd_seed() -> None:
-    print("Зареждането на съдържание идва с парче 1 (manage.py load_content).")
+    database_up()
+    manage(["load_content"])
 
 
 COMMANDS = {

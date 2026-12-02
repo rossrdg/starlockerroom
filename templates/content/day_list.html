@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Съдържание - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>Съдържание</h1>
+  <p class="muted">
+    {% if serving_unverified %}
+      Показват се и непроверените дни, защото работиш в режим на разработка.
+    {% else %}
+      Показват се само проверените дни.
+    {% endif %}
+  </p>
+
+  <ul class="plain">
+    {% for day in days %}
+      <li>
+        <a href="{% url 'content:day-detail' day.number %}">Ден {{ day.number }}: {{ day.title }}</a>
+        {% if day.is_verified %}
+          <span class="badge ok">проверен</span>
+        {% else %}
+          <span class="badge warn">непроверен</span>
+        {% endif %}
+        <div class="muted">{{ day.hero }}</div>
+      </li>
+    {% empty %}
+      <li class="muted">Няма заредени дни. Пусни: manage.py load_content</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

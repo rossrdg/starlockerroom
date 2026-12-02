@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Ден {{ day.number }} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <p class="muted"><a href="{% url 'content:day-list' %}">Всички дни</a></p>
+
+  <h1>{{ day.title }}</h1>
+  <p class="muted">Ден {{ day.number }} | {{ day.hero }} |
+    {% if day.is_verified %}
+      <span class="badge ok">проверен от {{ day.reviewed_by }} на {{ day.reviewed_on }}</span>
+    {% else %}
+      <span class="badge warn">непроверен</span>
+    {% endif %}
+  </p>
+
+  <h2>Сутрин</h2>
+  <div class="panel story">
+    <p><strong>{{ day.teaser }}</strong></p>
+    {% for paragraph in day.body.splitlines %}
+      {% if paragraph.strip %}<p>{{ paragraph }}</p>{% endif %}
+    {% endfor %}
+  </div>
+
+  <h2>Следобед</h2>
+  <div class="panel">
+    {% if clip %}
+      <p><strong>{{ clip.title }}</strong> <span class="badge">{{ clip.get_skill_display }}</span></p>
+      {% if clip_available %}
+        <video controls preload="metadata" width="100%">
+          <source src="{% url 'content:clip-video' clip.content_id %}" type="video/mp4">
+        </video>
+      {% else %}
+        <p class="badge warn">Клипът за тази седмица още не е качен</p>
+        <p class="muted">Очакван файл: {{ clip.filename }}</p>
+      {% endif %}
+      <p>{{ clip.coach_tip }}</p>
+    {% else %}
+      <p class="badge warn">За този ден няма клип</p>
+    {% endif %}
+  </div>
+
+  <h2>Вечер</h2>
+  <div class="panel">
+    <p><strong>{{ day.quiz_question }}</strong></p>
+    <ol class="options">
+      {% for option in day.options.all %}
+        <li>{{ option.text }}{% if option.is_correct %} <span class="badge ok">верен</span>{% endif %}</li>
+      {% endfor %}
+    </ol>
+    <p class="muted">При верен отговор: {{ day.quiz_feedback_correct }}</p>
+    <p class="muted">При грешен отговор: {{ day.quiz_feedback_wrong }}</p>
+  </div>
+
+  <div class="panel">
+    <p><strong>Навици</strong></p>
+    <ul class="plain">
+      {% for habit in habits %}<li>{{ habit.prompt }}</li>{% endfor %}
+    </ul>
+  </div>
+
+  <h2>Източници</h2>
+  <div class="panel">
+    {% if day.sources %}
+      <ul class="plain">
+        {% for source in day.sources %}<li><a href="{{ source }}">{{ source }}</a></li>{% endfor %}
+      </ul>
+    {% else %}
+      <p class="badge warn">Няма източници - денят не може да стане проверен</p>
+    {% endif %}
+  </div>
+{% endblock %}

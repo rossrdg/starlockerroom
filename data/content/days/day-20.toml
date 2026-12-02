@@ -1,0 +1,51 @@
+id = "day-20"
+day = 20
+
+# Поправено: беше "Video Assisted Referee". Правилното име е Video
+# Assistant Referee.
+sources = []
+
+[story]
+hero = "VAR"
+title = "Технологията, която промени правилата"
+teaser = "Как видеото влезе в съдийската стая — и защо гол вече не е гол до края на проверката."
+body = """
+2018 г. Световно първенство в Русия. За първи път в историята — VAR.
+
+Video Assisted Referee. Видео-асистент на съдията.
+
+Пет арбитри гледат мача от стая с монитори. Когато има съмнение за гол, засада, дузпа или сериозен фал — спират и проверяват.
+
+Преди VAR, грешките на съдиите бяха необратими. Погрешен гол — нищо не можеш да направиш. Пропусната засада — мачът продължава.
+
+VAR направи играта по-справедлива. Не перфектна — защото технологията и съдийите все още могат да сбъркат. Но по-близо до правдата.
+
+Ти, като играч, трябва да знаеш: всеки твой ход може да бъде прегледан. Играй честно. Не симулирай. VAR вижда всичко.
+"""
+
+[quiz]
+question = "Какво означава VAR?"
+correct = "a"
+feedback_correct = "VAR = Video Assisted Referee. Въведена технология за проверка на съдийски решения!"
+feedback_wrong = "VAR значи Video Assistant Referee - видео помощник-съдия."
+
+[[quiz.options]]
+id = "a"
+text = "Video Assisted Referee"
+
+[[quiz.options]]
+id = "b"
+text = "Virtual Action Replay"
+
+[[quiz.options]]
+id = "c"
+text = "Video Action Review"
+
+[[quiz.options]]
+id = "d"
+text = "Visual Aid for Referees"
+
+[review]
+reviewed_by = ""
+reviewed_on = ""
+reviewed_hash = ""

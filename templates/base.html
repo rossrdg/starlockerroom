@@ -1,0 +1,58 @@
+{% load static %}<!doctype html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}StarLockerRoom{% endblock %}</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --line: #263041;
+      --text: #e6edf3;
+      --muted: #9aa7b4;
+      --accent: #2ea043;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 64px;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.6 system-ui, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 640px; margin: 0 auto; }
+    a { color: var(--accent); }
+    h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 4px; }
+    h2 { font-size: 1.1rem; margin: 32px 0 8px; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      margin: 16px 0;
+    }
+    .badge {
+      display: inline-block;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .badge.warn { border-color: #9e6a03; color: #e3b341; }
+    .badge.ok { border-color: var(--accent); color: var(--accent); }
+    ol.options { padding-left: 20px; }
+    ol.options li { margin: 4px 0; }
+    .story p { margin: 0 0 12px; }
+    ul.plain { list-style: none; padding: 0; }
+    ul.plain li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  </style>
+</head>
+<body>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
