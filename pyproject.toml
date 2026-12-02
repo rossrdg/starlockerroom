@@ -1,0 +1,48 @@
+[project]
+name = "starlockerroom"
+version = "0.1.0"
+description = "StarLockerRoom - gamified daily ritual for young footballers"
+requires-python = "==3.13.*"
+dependencies = [
+    "django>=6.1,<6.2",
+    "psycopg[binary]>=3.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "ruff>=0.14",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+    "B",    # bugbear
+    "C4",   # comprehensions
+    "DTZ",  # flake8-datetimez: no naive datetimes
+    "S",    # bandit
+    "DJ",   # flake8-django
+    "T20",  # no print / pprint
+    "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is the point of a test; S105/S106 are the obvious fake passwords in them.
+"tests/*" = ["S101", "S105", "S106"]
+# dev.py prints to the terminal, runs tooling, and speaks Bulgarian to its only user.
+"scripts/dev.py" = ["T20", "S603", "S607", "RUF001", "RUF002"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py"]
+testpaths = ["tests", "apps"]
+addopts = "-q"

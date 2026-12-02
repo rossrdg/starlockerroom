@@ -1,0 +1,23 @@
+# Само база данни. Приложението се пуска нативно с uv, не в контейнер.
+# Портът е нестандартен нарочно, за да не се блъска с локален PostgreSQL.
+services:
+  db:
+    image: postgres:18
+    container_name: slr-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-starlockerroom}
+      POSTGRES_USER: ${DB_USER:-starlockerroom}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    ports:
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
+    volumes:
+      - slr-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-starlockerroom} -d ${DB_NAME:-starlockerroom}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  slr-db-data:

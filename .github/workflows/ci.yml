@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Long enough for check --deploy; CI never sees a production secret.
+  DJANGO_SECRET_KEY: ci-only-not-a-real-secret-aBxQ7mZ2pLrV9kTn4sYwE6hJ3dUgC8fM5oNqIzXb
+  DJANGO_DEBUG: "false"
+  DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost
+  DB_NAME: starlockerroom
+  DB_USER: starlockerroom
+  DB_PASSWORD: ci-only-not-a-real-password
+  DB_HOST: 127.0.0.1
+  DB_PORT: "5432"
+  CONTENT_VIDEO_DIR: /tmp/starlockerroom-clips
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: starlockerroom
+          POSTGRES_USER: starlockerroom
+          POSTGRES_PASSWORD: ci-only-not-a-real-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U starlockerroom"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint and format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Django checks
+        run: |
+          uv run python manage.py check
+          uv run python manage.py check --deploy --fail-level WARNING
+
+      - name: Migrations are complete
+        run: uv run python manage.py makemigrations --check --dry-run
+
+      - name: Tests
+        run: uv run pytest
