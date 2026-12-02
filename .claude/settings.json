@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Bash(cat .env*)",
+      "Bash(cat **/.env*)",
+      "Bash(git push *)",
+      "Bash(git push)",
+      "Bash(git remote *)",
+      "Bash(gh *)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git checkout *)",
+      "Bash(git switch *)",
+      "Bash(uv add *)",
+      "Bash(uv remove *)"
+    ],
+    "allow": [
+      "Bash(uv run *)",
+      "Bash(uv sync *)",
+      "Bash(uv lock *)",
+      "Bash(ruff *)",
+      "Bash(pytest *)",
+      "Bash(python manage.py *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ]
+  }
+}

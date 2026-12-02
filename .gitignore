@@ -1,0 +1,37 @@
+# Тайни и локална среда
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Django
+staticfiles/
+*.sqlite3
+*.log
+locale/*/LC_MESSAGES/*.mo
+
+# Редактори
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Никога в репото: видео и оригинали на изображения
+media-source/
+video-source/
+*.mp4
+*.mov
+*.psd
+*.xcf
+
+# Frontend боклук, който този проект няма
+node_modules/
+dist/

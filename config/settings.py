@@ -1,0 +1,233 @@
+"""The single settings module of StarLockerRoom.
+
+Three sources of configuration, deliberately separated:
+
+* **environment** - secrets and everything that differs between machines
+  (see ``config.env`` and ``.env.example``);
+* **data/game.toml** - the whole game balance (see ``config.game``);
+* **this file** - constants that are part of the product, not of a machine:
+  security limits, the length of the child session, the timezone.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from django.core.exceptions import ImproperlyConfigured
+
+from config import env
+from config.game import load_game_config
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# --------------------------------------------------------------------------
+# Environment
+# --------------------------------------------------------------------------
+
+SECRET_KEY = env.required("DJANGO_SECRET_KEY")
+DEBUG = env.required_bool("DJANGO_DEBUG")
+ALLOWED_HOSTS = env.required_list("DJANGO_ALLOWED_HOSTS")
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env.required("DB_NAME"),
+        "USER": env.required("DB_USER"),
+        "PASSWORD": env.required("DB_PASSWORD"),
+        "HOST": env.required("DB_HOST"),
+        "PORT": env.required("DB_PORT"),
+    }
+}
+
+#: Folder with the weekly exercise clips. Deliberately outside the repository:
+#: the clips are large binaries and never belong in git. The folder may be
+#: empty or missing - the application starts anyway and the afternoon phase
+#: shows a placeholder instead of a broken player.
+CONTENT_VIDEO_DIR = Path(env.required("CONTENT_VIDEO_DIR"))
+
+_FAKE_NOW_RAW = env.optional("FAKE_NOW")
+
+# --------------------------------------------------------------------------
+# Time
+# --------------------------------------------------------------------------
+
+TIME_ZONE = "Europe/Sofia"
+USE_TZ = True
+
+FAKE_NOW: dt.datetime | None = None
+if _FAKE_NOW_RAW:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "FAKE_NOW is set while DEBUG is off. The clock may only be faked in development; "
+            "unset FAKE_NOW."
+        )
+    try:
+        _parsed = dt.datetime.fromisoformat(_FAKE_NOW_RAW)
+    except ValueError as error:
+        raise ImproperlyConfigured(
+            f"FAKE_NOW must be an ISO 8601 moment, e.g. 2026-12-02T07:30:00, got {_FAKE_NOW_RAW!r}"
+        ) from error
+    if _parsed.tzinfo is None:
+        _parsed = _parsed.replace(tzinfo=ZoneInfo(TIME_ZONE))
+    FAKE_NOW = _parsed
+
+# --------------------------------------------------------------------------
+# Game balance
+# --------------------------------------------------------------------------
+
+GAME_CONFIG_PATH = BASE_DIR / "data" / "game.toml"
+GAME = load_game_config(GAME_CONFIG_PATH)
+
+# --------------------------------------------------------------------------
+# Content
+# --------------------------------------------------------------------------
+
+CONTENT_DIR = BASE_DIR / "data" / "content"
+CONTENT_DAYS_DIR = CONTENT_DIR / "days"
+CONTENT_CLIPS_DIR = CONTENT_DIR / "clips"
+REWARDS_PATH = BASE_DIR / "data" / "rewards.toml"
+
+#: Unverified content never reaches a child in production. With DEBUG on it is
+#: loaded and shown, so that it can be reviewed.
+SERVE_UNVERIFIED_CONTENT = DEBUG
+
+# --------------------------------------------------------------------------
+# Product constants - not configurable per environment
+# --------------------------------------------------------------------------
+
+#: The child stays logged in while the app is in use; the session expires after
+#: this long without activity.
+CHILD_SESSION_MAX_AGE = dt.timedelta(days=60)
+
+#: Failed attempts before an entry code or a parent password is locked, and for
+#: how long. Enforced in the database, not in the cache.
+LOGIN_MAX_ATTEMPTS = 10
+LOGIN_LOCKOUT = dt.timedelta(minutes=15)
+
+#: Length of the code the child types after opening the personal link.
+CHILD_ENTRY_CODE_LENGTH = 6
+
+# --------------------------------------------------------------------------
+# Django
+# --------------------------------------------------------------------------
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "apps.accounts",
+    "apps.content",
+    "apps.progress",
+    "apps.locker",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ]
+        },
+    }
+]
+
+AUTH_USER_MODEL = "accounts.User"
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "bg"
+LANGUAGES = [("bg", "Български"), ("en", "English")]
+LOCALE_PATHS = [BASE_DIR / "locale"]
+USE_I18N = True
+
+STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# No uploads from children anywhere in the product, therefore no MEDIA_ROOT.
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Django 6.1 replaced EMAIL_BACKEND and the EMAIL_* settings with MAILERS.
+# Locally email goes to the console; with DEBUG off it goes through SMTP, so
+# that `check --deploy` is honest about it. The variables are read in both
+# cases, so that what the code reads does not depend on DEBUG - only their
+# values are empty locally. The sender address and the templates arrive with
+# the login slice, which is the first thing that sends anything.
+_EMAIL_HOST = env.optional("EMAIL_HOST", "localhost")
+_EMAIL_PORT = env.optional("EMAIL_PORT", "587")
+_EMAIL_USER = env.optional("EMAIL_USER")
+_EMAIL_PASSWORD = env.optional("EMAIL_PASSWORD")
+
+MAILERS = {
+    "default": (
+        {"BACKEND": "django.core.mail.backends.console.EmailBackend"}
+        if DEBUG
+        else {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": _EMAIL_HOST,
+                "port": int(_EMAIL_PORT),
+                "use_tls": True,
+                "username": _EMAIL_USER,
+                "password": _EMAIL_PASSWORD,
+            },
+        }
+    )
+}
+
+# --------------------------------------------------------------------------
+# Security
+# --------------------------------------------------------------------------
+
+#: What this module actually read from the environment, frozen once settings are
+#: loaded. Tests compare this with .env.example; the live lists in config.env
+#: keep growing as other code (and the tests themselves) read variables.
+ENV_VARIABLES_READ = tuple(env.READ_VARIABLES)
+ENV_VARIABLES_REQUIRED = tuple(env.REQUIRED_VARIABLES)
+
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS if host != "*"]
