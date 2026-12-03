@@ -28,6 +28,10 @@ XP, нива, стрийк, карта на играча с шест показ�
 7. **Без node_modules и dist в git.** Преграда: `.gitignore`.
 8. **Лимит на опитите** при вход и възстановяване, в базата. Преграда: тестове
    в `apps/accounts`.
+9. **Тайни не напускат машината.** Преграда: `pre-push` hook пуска gitleaks
+   върху излизащите commit-и; CI сканира цялата история.
+10. **Push към `main` няма.** Преграда: `pre-push` hook; `main` се променя само
+    със squash merge на PR.
 
 ## Карта на кода и посока на зависимостите
 
@@ -38,6 +42,7 @@ apps/content    дни, клипове, награди                  — не
 apps/progress   XP, нива, стрийк, показатели           — зависи от content
 apps/locker     аватар, стикери, архиви, игри          — зависи от progress
 data/        game.toml, content/days, content/clips, legal
+scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 ```
 
 Бизнес логиката е в `services.py` на съответното приложение. Правилата за
@@ -47,12 +52,18 @@ XP, нива и стрийк са чисти функции в `apps/progress/ru
 ## Команди
 
 ```
-python scripts/dev.py setup      # .env, база, миграции
+python scripts/dev.py setup      # .env, git hooks, база, миграции
 python scripts/dev.py start      # база + сървър
 python scripts/dev.py test       # пълните тестове
 python scripts/dev.py reset-db   # трие и вдига базата наново
 uv run ruff check . && uv run ruff format .
+uv run python scripts/check_images.py   # бюджети и формати в static/
+uv run python scripts/audit.py          # уязвимости в uv.lock
 ```
+
+`pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`
+и `static/` — съдържанието и картинките. `pre-push` спира push към `main` и
+пуска gitleaks. Правилата за картинки са в `docs/art-checklist.md`.
 
 ## Конвенции
 
@@ -64,6 +75,8 @@ uv run ruff check . && uv run ruff format .
 - Нов пакет само с записана причина в `docs/dependencies.md`.
 - Промяна, която противоречи на записано решение, обновява `docs/decisions.md`
   в същото парче.
+- Ново поле с лични данни (родител, дете, логове) = ред в
+  `docs/data-inventory.md` в същото парче, с причина и срок.
 
 ## Забранено
 
@@ -74,6 +87,10 @@ uv run ruff check . && uv run ruff format .
   отбелязва за собственика, не се „поправя“ по памет.
 - Да четеш `.env` или друга тайна.
 - `git push`, `git remote`, промени по историята.
+- `--no-verify`, промяна на `core.hooksPath` или на файловете в `scripts/hooks/`
+  без изрична поръчка.
+- Да добавяш изключения в `scripts/audit-exceptions.toml` или
+  `.gitleaksignore`. Това решава собственикът; ти само предлагаш.
 - Емотикони в съдържанието и в интерфейса.
 - Данни от продукция на локална машина.
 - Продукционни тайни в CI.
@@ -87,8 +104,9 @@ AI анализ на видео, отборен и треньорски изгл
 
 Парчето е готово, когато: поведението от одобрения списък е покрито с тест,
 `ruff check` и `ruff format --check` минават, `manage.py check --deploy` мълчи,
-`makemigrations --check` е чист, тестовете минават срещу истински PostgreSQL и
-`docs/decisions.md` отразява всяко взето решение.
+`makemigrations --check` е чист, `check_images.py` и `audit.py` минават,
+тестовете минават срещу истински PostgreSQL и `docs/decisions.md` отразява
+всяко взето решение.
 
 ## Процес
 

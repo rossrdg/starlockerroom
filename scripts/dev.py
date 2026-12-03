@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Един скрипт за локалната среда.
 
-    python scripts/dev.py setup      # .env (с генериран ключ), база, миграции
+    python scripts/dev.py setup      # .env, git hooks, база, миграции
     python scripts/dev.py start      # вдига базата и пуска сървъра
     python scripts/dev.py test       # пълните тестове
     python scripts/dev.py reset-db   # трие базата и я вдига наново
@@ -18,12 +18,21 @@ import secrets
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT / ".env"
 ENV_EXAMPLE = ROOT / ".env.example"
 COMPOSE_FILE = ROOT / "compose.dev.yaml"
+HOOKS_DIR = "scripts/hooks"
+
+GITLEAKS_MISSING = """\
+ВНИМАНИЕ: gitleaks липсва. Без него pre-push hook спира всеки push.
+  Windows:  winget install --id Gitleaks.Gitleaks -e
+            (или gitleaks.exe от https://github.com/gitleaks/gitleaks/releases в PATH)
+  Версията е в scripts/githooks.py (GITLEAKS_VERSION) - същата като в CI.
+  След инсталацията рестартирай терминала и PyCharm."""
 
 
 def run(command: list[str], **kwargs: object) -> None:
@@ -84,8 +93,17 @@ def write_env_file() -> None:
     print("Попълни CONTENT_VIDEO_DIR с абсолютен път до папката с клиповете.")
 
 
+def install_hooks(root: Path = ROOT, which: Callable[[str], str | None] = shutil.which) -> None:
+    """Points git at the hooks kept in the repository. Safe to run again."""
+    subprocess.run(["git", "config", "core.hooksPath", HOOKS_DIR], cwd=root, check=True)
+    print(f"Git hooks: включени ({HOOKS_DIR}/pre-commit, {HOOKS_DIR}/pre-push).")
+    if which("gitleaks") is None:
+        print(GITLEAKS_MISSING)
+
+
 def cmd_setup() -> None:
     write_env_file()
+    install_hooks()
     run([uv(), "sync"])
     database_up()
     manage(["migrate"])

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Git runs this from the repository root. The logic is in scripts/githooks.py;
+# switched on by `python scripts/dev.py setup` (git config core.hooksPath).
+command -v uv >/dev/null 2>&1 || { echo "uv не е в PATH - pre-commit не може да тръгне." >&2; exit 1; }
+exec uv run --frozen python scripts/githooks.py pre-commit
