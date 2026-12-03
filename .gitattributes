@@ -9,6 +9,8 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 *.json text eol=lf
+# Git hooks have no extension; with CRLF their shebang breaks under Git for Windows.
+scripts/hooks/* text eol=lf
 
 *.png binary
 *.webp binary

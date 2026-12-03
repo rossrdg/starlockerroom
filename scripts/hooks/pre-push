@@ -1,0 +1,5 @@
+#!/bin/sh
+# Git runs this from the repository root with "<remote> <url>" as arguments and
+# the refs being pushed on stdin. The logic is in scripts/githooks.py.
+command -v uv >/dev/null 2>&1 || { echo "uv не е в PATH - pre-push не може да тръгне." >&2; exit 1; }
+exec uv run --frozen python scripts/githooks.py pre-push "$@"

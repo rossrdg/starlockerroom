@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly, even without a push: a new vulnerability in Django or a leaked
+  # pattern gitleaks learns about does not wait for the next slice.
+  # Monday 05:17 UTC = 07:17 in Sofia in winter, 08:17 in summer.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,6 +29,8 @@ env:
   DB_HOST: 127.0.0.1
   DB_PORT: "5432"
   CONTENT_VIDEO_DIR: /tmp/starlockerroom-clips
+  # Same version as on the developer machine (scripts/githooks.py).
+  GITLEAKS_VERSION: "8.30.1"
 
 jobs:
   check:
@@ -45,13 +53,35 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
 
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           enable-cache: true
 
       - name: Install dependencies
+        # --locked also fails when uv.lock is out of date with pyproject.toml.
         run: uv sync --locked
+
+      - name: Install gitleaks
+        # Built from source through the Go module proxy: `go install` checks the
+        # module against the public checksum database (sum.golang.org) and stops
+        # on any mismatch, so no hand-copied hash can go stale.
+        # The runner image keeps Go in its tool cache, not always on PATH; if the
+        # image ever drops it, this step fails loudly and actions/setup-go
+        # (pinned to a SHA) takes its place.
+        run: |
+          go_cmd="$(command -v go || true)"
+          if [ -z "$go_cmd" ]; then
+            go_cmd="$(ls -d /opt/hostedtoolcache/go/*/x64/bin 2>/dev/null | sort -V | tail -n 1)/go"
+          fi
+          test -x "$go_cmd" || { echo "No Go toolchain on the runner"; exit 1; }
+          GOBIN="$HOME/.local/bin" "$go_cmd" install "github.com/zricethezav/gitleaks/v8@v${GITLEAKS_VERSION}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: No secrets in the history
+        run: gitleaks git --no-banner --redact --exit-code 1 .
 
       - name: Lint and format check
         run: |
@@ -71,6 +101,12 @@ jobs:
         # so CI will never have them. The owner checks the videos himself with
         # load_content --require-media before a pilot.
         run: uv run python manage.py load_content --check
+
+      - name: Images are within budget
+        run: uv run python scripts/check_images.py
+
+      - name: Known vulnerabilities
+        run: uv run python scripts/audit.py
 
       - name: Tests
         run: uv run pytest

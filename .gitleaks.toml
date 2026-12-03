@@ -1,0 +1,9 @@
+# gitleaks: the default rules plus the project's known non-secrets.
+# Found automatically in the repository root by `gitleaks git .` (pre-push and CI).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Values in CI and tests that are fake by construction"
+regexTarget = "line"
+regexes = ['''ci-only-not-a-real-''']

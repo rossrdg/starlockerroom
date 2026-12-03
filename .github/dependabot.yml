@@ -1,0 +1,45 @@
+# Weekly version updates. Security updates are separate: they come at once,
+# once "Dependabot alerts" and "Dependabot security updates" are switched on
+# in the repository settings (Settings -> Advanced Security).
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Europe/Sofia"
+    open-pull-requests-limit: 5
+    # A fresh release waits a week: compromised releases are usually pulled
+    # within days. Does not delay security updates.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+    groups:
+      # Django patch releases (6.1.x) ride with the weekly batch...
+      django-patch:
+        patterns: ["django"]
+        update-types: ["patch"]
+      # ...but a new Django feature release (6.2) gets a PR of its own, because
+      # it needs manual work: decisions.md, CLAUDE.md, deprecation warnings.
+      python:
+        exclude-patterns: ["django"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Europe/Sofia"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
