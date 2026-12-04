@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Линкът не работи" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Линкът не работи" %}</h1>
+  <div class="panel">
+    <p>{% translate "Линкът е изтекъл, вече е използван или е непълен." %}</p>
+    <p>{% translate "Влезте с имейла и паролата си - ако имейлът още не е потвърден, ще ви изпратим нов линк." %}</p>
+  </div>
+  <p><a href="{% url 'accounts:login' %}">{% translate "Към входа" %}</a></p>
+{% endblock %}

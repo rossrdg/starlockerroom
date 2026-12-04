@@ -25,7 +25,7 @@ def loaded_content(settings, tmp_path: Path) -> None:
 @pytest.fixture
 def staff_client(django_user_model) -> Client:
     user = django_user_model.objects.create_superuser(
-        username="owner", email="owner@example.com", password="not-a-real-password"
+        email="owner@example.com", password="not-a-real-password"
     )
     client = Client()
     client.force_login(user)
@@ -159,9 +159,11 @@ def test_the_preview_is_closed_to_anonymous_visitors() -> None:
 
 
 def test_the_preview_is_closed_to_a_logged_in_non_staff_user(django_user_model) -> None:
-    django_user_model.objects.create_user(username="parent", password="not-a-real-password")
+    parent = django_user_model.objects.create_user(
+        "parent@example.com", "not-a-real-password", is_active=True
+    )
     client = Client()
-    client.login(username="parent", password="not-a-real-password")
+    client.force_login(parent)
     response = client.get(reverse("content:day-list"))
     assert response.status_code == 302
 

@@ -26,8 +26,9 @@ XP, нива, стрийк, карта на играча с шест показ�
 6. **Минимум данни за детето**: без рождена дата, без възраст, без качване на
    файлове, без MEDIA_ROOT, без трети страни за анализ.
 7. **Без node_modules и dist в git.** Преграда: `.gitignore`.
-8. **Лимит на опитите** при вход и възстановяване, в базата. Преграда: тестове
-   в `apps/accounts`.
+8. **Лимит на опитите** при вход и възстановяване, в базата. Преграда:
+   `tests/test_accounts_login.py` и 100 % покритие на клоновете на
+   `apps/accounts/limits.py` и `login.py` в CI.
 9. **Тайни не напускат машината.** Преграда: `pre-push` hook пуска gitleaks
    върху излизащите commit-и; CI сканира цялата история.
 10. **Push към `main` няма.** Преграда: `pre-push` hook; `main` се променя само
@@ -59,6 +60,7 @@ python scripts/dev.py reset-db   # трие и вдига базата нано�
 uv run ruff check . && uv run ruff format .
 uv run python scripts/check_images.py   # бюджети и формати в static/
 uv run python scripts/audit.py          # уязвимости в uv.lock
+uv run --env-file .env python manage.py cleanup   # непотвърдени сметки, стари опити
 ```
 
 `pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`

@@ -18,7 +18,7 @@ def test_the_project_uses_its_own_user_model() -> None:
 
 
 def test_a_parent_account_can_be_created() -> None:
-    user = get_user_model().objects.create_user(username="parent", password="not-a-real-password")
+    user = get_user_model().objects.create_user("parent@example.com", "not-a-real-password")
     assert user.pk is not None
     assert user.check_password("not-a-real-password")
 

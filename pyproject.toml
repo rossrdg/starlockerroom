@@ -10,6 +10,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "coverage>=7.10",
     "pillow>=12",
     "pip-audit>=2.10",
     "pytest>=8.3",
@@ -64,3 +65,14 @@ testpaths = ["tests", "apps"]
 # The repository root, so tests can import scripts/ (githooks, check_images, audit).
 pythonpath = ["."]
 addopts = "-q"
+
+[tool.coverage.run]
+branch = true
+source = ["apps", "config", "scripts"]
+omit = ["*/migrations/*"]
+
+[tool.coverage.report]
+# The gate itself (100 % of branches) is narrower and lives in CI: only the
+# login and the attempt limit, as decided in step 5. See .github/workflows/ci.yml.
+show_missing = true
+skip_covered = true

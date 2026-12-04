@@ -109,4 +109,11 @@ jobs:
         run: uv run python scripts/audit.py
 
       - name: Tests
-        run: uv run pytest
+        run: uv run coverage run -m pytest
+
+      - name: Full branch coverage of the login and the attempt limit
+        # Decided in step 5: 100 % of branches for the attempt limit and the
+        # login (and, later, apps/progress/rules.py). The rest is reported only.
+        run: |
+          uv run coverage report --fail-under=100 --include="apps/accounts/limits.py,apps/accounts/login.py"
+          uv run coverage report --fail-under=0

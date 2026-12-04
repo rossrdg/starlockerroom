@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Временно недостъпно" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Регистрацията е временно недостъпна" %}</h1>
+  <p class="muted">{% translate "Опитайте отново по-късно." %}</p>
+{% endblock %}

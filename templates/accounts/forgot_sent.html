@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Проверете имейла си" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Проверете имейла си" %}</h1>
+  <div class="panel">
+    <p>{% translate "Ако има сметка с този имейл, изпратихме писмо с линк за нова парола. Линкът важи 1 час." %}</p>
+  </div>
+  <p><a href="{% url 'accounts:login' %}">{% translate "Към входа" %}</a></p>
+{% endblock %}
