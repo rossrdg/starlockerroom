@@ -176,7 +176,9 @@ def test_registration_is_closed_while_the_texts_are_drafts_in_production(
 def test_approved_texts_open_registration_in_production(settings, tmp_path) -> None:
     for name in ("consent.toml", "privacy-policy.toml"):
         text = (settings.LEGAL_DIR / name).read_text(encoding="utf-8")
-        (tmp_path / name).write_text(text.replace('status = "draft"', 'status = "approved"'))
+        (tmp_path / name).write_text(
+            text.replace('status = "draft"', 'status = "approved"'), encoding="utf-8"
+        )
     settings.SERVE_DRAFT_LEGAL_TEXTS = False
     settings.LEGAL_DIR = tmp_path
     assert legal.registration_open()
