@@ -267,3 +267,27 @@ def test_the_privacy_policy_page_shows_the_draft(client: Client) -> None:
     page = client.get(reverse("accounts:privacy"))
     assert page.status_code == 200
     assert "чернова" in page.content.decode()
+
+
+# --- the link carries no address (fix after 4a) -------------------------------
+
+
+def test_the_link_does_not_carry_the_email_in_readable_form(client: Client) -> None:
+    import base64
+    import zlib
+
+    register(client)
+    token = link_from(mail.outbox[0]).split("/")[2]
+    payload = token.split(":")[0]
+    compressed = payload.startswith(".")
+    raw = base64.urlsafe_b64decode(payload.lstrip(".") + "=" * (-len(payload) % 4))
+    text = (zlib.decompress(raw) if compressed else raw).decode()
+    assert "ivan" not in text
+    assert "mail.bg" not in text
+
+
+def test_the_link_stops_working_if_the_email_changes(client: Client) -> None:
+    register(client)
+    link = link_from(mail.outbox[0])
+    User.objects.update(email="other@mail.bg")
+    assert client.get(link).status_code == 400

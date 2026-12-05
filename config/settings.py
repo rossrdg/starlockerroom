@@ -243,7 +243,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 DEFAULT_FROM_EMAIL = env.optional("EMAIL_FROM", "StarLockerRoom <no-reply@localhost>")
 
 # Django 6.1 replaced EMAIL_BACKEND and the EMAIL_* settings with MAILERS.
-# Locally email goes to the console; with DEBUG off it goes through SMTP, so
+# Locally email goes to the console (readable: config.mail); with DEBUG off it
+# goes through SMTP, so
 # that `check --deploy` is honest about it. The variables are read in both
 # cases, so that what the code reads does not depend on DEBUG - only their
 # values are empty locally.
@@ -254,7 +255,7 @@ _EMAIL_PASSWORD = env.optional("EMAIL_PASSWORD")
 
 MAILERS = {
     "default": (
-        {"BACKEND": "django.core.mail.backends.console.EmailBackend"}
+        {"BACKEND": "config.mail.ReadableConsoleBackend"}
         if DEBUG
         else {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
