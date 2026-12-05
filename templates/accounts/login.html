@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Вход" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Вход за родители" %}</h1>
+
+  <form method="post" novalidate class="panel">
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {{ form.non_field_errors }}
+    <p>{{ form.email.label_tag }} {{ form.email }} {{ form.email.errors }}</p>
+    <p>{{ form.password.label_tag }} {{ form.password }} {{ form.password.errors }}</p>
+    <button type="submit">{% translate "Вход" %}</button>
+  </form>
+
+  <p class="muted"><a href="{% url 'accounts:forgot' %}">{% translate "Забравена парола" %}</a></p>
+  <p class="muted">{% translate "Нямате сметка?" %} <a href="{% url 'accounts:register' %}">{% translate "Регистрация" %}</a></p>
+{% endblock %}

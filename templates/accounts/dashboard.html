@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Родителско табло" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Родителско табло" %}</h1>
+  <p class="muted">{{ user.email }}</p>
+
+  <div class="panel">
+    <p>{% translate "Тук ще създадете игровия профил на детето и ще виждате напредъка му." %}</p>
+    <p class="muted">{% translate "Идва скоро." %}</p>
+  </div>
+
+  <ul class="plain">
+    <li><a href="{% url 'accounts:change-password' %}">{% translate "Смяна на паролата" %}</a></li>
+    <li><a href="{% url 'accounts:privacy' %}">{% translate "Политика за поверителност" %}</a></li>
+  </ul>
+
+  <form method="post" action="{% url 'accounts:logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="link">{% translate "Изход" %}</button>
+  </form>
+{% endblock %}

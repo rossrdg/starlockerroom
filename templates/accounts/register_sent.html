@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Проверете имейла си" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Проверете имейла си" %}</h1>
+  <div class="panel">
+    <p>{% translate "Изпратихме ви писмо с линк за потвърждение. Линкът важи 24 часа." %}</p>
+    <p class="muted">{% translate "Ако не го виждате, проверете папката за спам. Сметка без потвърден имейл се изтрива след 7 дни." %}</p>
+  </div>
+  <p><a href="{% url 'accounts:login' %}">{% translate "Към входа" %}</a></p>
+{% endblock %}

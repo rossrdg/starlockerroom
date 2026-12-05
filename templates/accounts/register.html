@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Регистрация" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Регистрация на родител" %}</h1>
+  <p class="muted">
+    {% translate "Сметката е ваша - на родителя. Профилът на детето създавате после, от нея." %}
+  </p>
+
+  <form method="post" novalidate class="panel">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <p>{{ form.email.label_tag }} {{ form.email }} {{ form.email.errors }}</p>
+    <p>
+      {{ form.password1.label_tag }} {{ form.password1 }}
+      <span class="helptext">{{ form.password1.help_text }}</span>
+      {{ form.password1.errors }}
+    </p>
+    <p>{{ form.password2.label_tag }} {{ form.password2 }} {{ form.password2.errors }}</p>
+    <div class="check">{{ form.age_confirmed }} <label for="{{ form.age_confirmed.id_for_label }}">{{ form.age_confirmed.label }}</label></div>
+    {{ form.age_confirmed.errors }}
+    <div class="check">{{ form.consent }} <label for="{{ form.consent.id_for_label }}">{{ form.consent.label }}</label></div>
+    {{ form.consent.errors }}
+    <p class="muted"><a href="{% url 'accounts:privacy' %}" target="_blank">{{ policy.title }}</a></p>
+    <button type="submit">{% translate "Създай сметка" %}</button>
+  </form>
+
+  <p class="muted">{% translate "Имате сметка?" %} <a href="{% url 'accounts:login' %}">{% translate "Вход" %}</a></p>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{{ policy.title }} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{{ policy.title }}</h1>
+  <p class="muted">
+    {% translate "Версия" %} {{ policy.version }}
+    {% if policy.status == "draft" %}<span class="badge warn">{% translate "чернова" %}</span>{% endif %}
+  </p>
+  <div class="story">{{ policy.body|linebreaks }}</div>
+{% endblock %}

@@ -49,6 +49,13 @@ CONTENT_VIDEO_DIR = Path(env.required("CONTENT_VIDEO_DIR"))
 
 _FAKE_NOW_RAW = env.optional("FAKE_NOW")
 
+#: Request header that carries the visitor's real address when the app runs
+#: behind a reverse proxy (for example HTTP_X_FORWARDED_FOR). Empty means
+#: REMOTE_ADDR is the visitor. Which header to trust depends on the hosting, so
+#: it stays off until the hosting is chosen. The address is used only for the
+#: attempt limit, and only as a keyed hash.
+CLIENT_IP_HEADER = env.optional("CLIENT_IP_HEADER")
+
 # --------------------------------------------------------------------------
 # Time
 # --------------------------------------------------------------------------
@@ -81,6 +88,17 @@ GAME_CONFIG_PATH = BASE_DIR / "data" / "game.toml"
 GAME = load_game_config(GAME_CONFIG_PATH)
 
 # --------------------------------------------------------------------------
+# Legal texts
+# --------------------------------------------------------------------------
+
+LEGAL_DIR = BASE_DIR / "data" / "legal"
+
+#: A legal text with status "draft" never reaches a real parent: with DEBUG off
+#: registration is closed until both texts are "approved" (by the owner, after
+#: a lawyer). With DEBUG on drafts are served, so that the flow can be built.
+SERVE_DRAFT_LEGAL_TEXTS = DEBUG
+
+# --------------------------------------------------------------------------
 # Content
 # --------------------------------------------------------------------------
 
@@ -101,10 +119,36 @@ SERVE_UNVERIFIED_CONTENT = DEBUG
 #: this long without activity.
 CHILD_SESSION_MAX_AGE = dt.timedelta(days=60)
 
-#: Failed attempts before an entry code or a parent password is locked, and for
-#: how long. Enforced in the database, not in the cache.
-LOGIN_MAX_ATTEMPTS = 10
+#: Attempt limits, enforced in the database (apps.accounts.limits), not in the
+#: cache. Per address: failed logins for one email, whether or not an account
+#: with it exists. Per IP: failed logins from one address across all emails,
+#: against one common password tried on many accounts.
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_WINDOW = dt.timedelta(minutes=15)
 LOGIN_LOCKOUT = dt.timedelta(minutes=15)
+IP_MAX_ATTEMPTS = 30
+IP_WINDOW = dt.timedelta(hours=1)
+IP_LOCKOUT = dt.timedelta(hours=1)
+
+#: At most this many account emails (confirmation, password reset, "someone
+#: tried to register") to one address per hour. Otherwise the forms become a
+#: way to flood someone else's inbox.
+EMAILS_PER_ADDRESS_PER_HOUR = 3
+
+#: Records of attempts and sent emails are kept this long, then `cleanup`
+#: removes them.
+ATTEMPT_RECORD_MAX_AGE = dt.timedelta(hours=24)
+
+#: The confirmation link in the registration email works this long, once.
+EMAIL_VERIFICATION_MAX_AGE = dt.timedelta(hours=24)
+
+#: An account whose email was never confirmed is deleted by `cleanup` after
+#: this long, together with its consent records.
+UNVERIFIED_ACCOUNT_MAX_AGE = dt.timedelta(days=7)
+
+#: The parent stays logged in this long without activity; every request moves
+#: the deadline (SESSION_SAVE_EVERY_REQUEST). The child's session is longer.
+PARENT_SESSION_MAX_AGE = dt.timedelta(days=14)
 
 #: Length of the code the child types after opening the personal link.
 CHILD_ENTRY_CODE_LENGTH = 6
@@ -158,12 +202,28 @@ TEMPLATES = [
 
 AUTH_USER_MODEL = "accounts.User"
 
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "accounts:dashboard"
+
+# NIST SP 800-63B rev. 4: a password that is the only factor is at least 15
+# characters. No composition rules, no forced rotation; spaces and Cyrillic are
+# welcome, so a phrase of a few words is the intended shape.
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 15},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+#: The password reset link works for one hour, once (the token includes the
+#: password hash, which the reset changes).
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
+SESSION_COOKIE_AGE = int(PARENT_SESSION_MAX_AGE.total_seconds())
+SESSION_SAVE_EVERY_REQUEST = True
 
 LANGUAGE_CODE = "bg"
 LANGUAGES = [("bg", "Български"), ("en", "English")]
@@ -178,12 +238,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Sender of every account email. Must be a real address of the operator before
+# the pilot; the default only makes local work and CI possible.
+DEFAULT_FROM_EMAIL = env.optional("EMAIL_FROM", "StarLockerRoom <no-reply@localhost>")
+
 # Django 6.1 replaced EMAIL_BACKEND and the EMAIL_* settings with MAILERS.
-# Locally email goes to the console; with DEBUG off it goes through SMTP, so
+# Locally email goes to the console (readable: config.mail); with DEBUG off it
+# goes through SMTP, so
 # that `check --deploy` is honest about it. The variables are read in both
 # cases, so that what the code reads does not depend on DEBUG - only their
-# values are empty locally. The sender address and the templates arrive with
-# the login slice, which is the first thing that sends anything.
+# values are empty locally.
 _EMAIL_HOST = env.optional("EMAIL_HOST", "localhost")
 _EMAIL_PORT = env.optional("EMAIL_PORT", "587")
 _EMAIL_USER = env.optional("EMAIL_USER")
@@ -191,7 +255,7 @@ _EMAIL_PASSWORD = env.optional("EMAIL_PASSWORD")
 
 MAILERS = {
     "default": (
-        {"BACKEND": "django.core.mail.backends.console.EmailBackend"}
+        {"BACKEND": "config.mail.ReadableConsoleBackend"}
         if DEBUG
         else {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",

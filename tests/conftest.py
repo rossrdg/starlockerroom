@@ -39,3 +39,60 @@ def start_app():
         )
 
     return _start
+
+
+# --- Parent accounts (slice 4a) ------------------------------------------------
+
+#: A password that passes every validator: 15+ characters, a phrase with spaces.
+GOOD_PASSWORD = "зелена топка на прозореца"
+
+
+class FakeClock:
+    """Stands in for config.clock.now; `advance` walks time forward."""
+
+    def __init__(self) -> None:
+        import datetime as dt
+        from zoneinfo import ZoneInfo
+
+        self.moment = dt.datetime(2026, 12, 4, 18, 0, tzinfo=ZoneInfo("Europe/Sofia"))
+
+    def now(self):
+        return self.moment
+
+    def advance(self, **delta: float) -> None:
+        import datetime as dt
+
+        self.moment += dt.timedelta(**delta)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
+    from config import clock as real_clock
+
+    fake = FakeClock()
+    monkeypatch.setattr(real_clock, "now", fake.now)
+    return fake
+
+
+@pytest.fixture
+def open_registration(settings) -> None:
+    """The legal texts are drafts; tests run with DEBUG off, like production."""
+    settings.SERVE_DRAFT_LEGAL_TEXTS = True
+
+
+@pytest.fixture
+def parent(django_user_model, clock: FakeClock):
+    """A confirmed, active parent."""
+    return django_user_model.objects.create_user(
+        "parent@example.com", GOOD_PASSWORD, is_active=True, email_verified_at=clock.now()
+    )
+
+
+@pytest.fixture(autouse=True)
+def plain_http(settings) -> None:
+    """CI runs with DEBUG off, which turns on the HTTPS redirect for every request.
+
+    The test client speaks plain HTTP; the redirect itself is checked by
+    `check --deploy` and by the cookie test in a fresh process.
+    """
+    settings.SECURE_SSL_REDIRECT = False

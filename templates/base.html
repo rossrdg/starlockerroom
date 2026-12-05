@@ -48,10 +48,41 @@
     .story p { margin: 0 0 12px; }
     ul.plain { list-style: none; padding: 0; }
     ul.plain li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    form p { margin: 0 0 16px; }
+    label { display: block; margin-bottom: 4px; }
+    input[type=email], input[type=password] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+    }
+    .check { display: flex; gap: 10px; align-items: flex-start; }
+    .check input { margin-top: 5px; flex: none; }
+    .check label { margin: 0; }
+    .helptext { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .helptext ul { margin: 4px 0 0; padding-left: 18px; }
+    .errorlist { list-style: none; padding: 0; margin: 4px 0; color: #ff7b72; font-size: 0.9rem; }
+    .message { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--panel); }
+    button {
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.link { background: none; color: var(--accent); padding: 0; text-decoration: underline; }
   </style>
 </head>
 <body>
   <main>
+    {% for message in messages %}
+      <p class="message">{{ message }}</p>
+    {% endfor %}
     {% block content %}{% endblock %}
   </main>
 </body>
