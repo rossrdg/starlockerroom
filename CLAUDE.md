@@ -26,23 +26,29 @@ XP, нива, стрийк, карта на играча с шест показ�
 6. **Минимум данни за детето**: без рождена дата, без възраст, без качване на
    файлове, без MEDIA_ROOT, без трети страни за анализ.
 7. **Без node_modules и dist в git.** Преграда: `.gitignore`.
-8. **Лимит на опитите** при вход и възстановяване, в базата. Преграда:
-   `tests/test_accounts_login.py` и 100 % покритие на клоновете на
-   `apps/accounts/limits.py` и `login.py` в CI.
+8. **Лимит на опитите** при вход и възстановяване, в базата — за родителя, за
+   повторната парола и за кода на детето. Преграда: `tests/test_accounts_login.py`,
+   `tests/test_child_login.py` и 100 % покритие на клоновете на
+   `apps/accounts/limits.py`, `login.py`, `reauth.py`, `child_login.py` и
+   `child_session.py` в CI.
 9. **Тайни не напускат машината.** Преграда: `pre-push` hook пуска gitleaks
    върху излизащите commit-и; CI сканира цялата история.
 10. **Push към `main` няма.** Преграда: `pre-push` hook; `main` се променя само
     със squash merge на PR.
+11. **Репото е публично.** Нищо в него не бива да е тайна или лични данни.
+    Преграда: gitleaks (`pre-push` и CI).
+12. **Файлове с изрично `encoding="utf-8"`** (Windows е cp1251 по подразбиране).
+    Преграда: `tests/test_encoding.py`.
 
 ## Карта на кода и посока на зависимостите
 
 ```
 config/      settings, clock, зареждане и валидация на game.toml
-apps/accounts   родител (User), дете, вход, съгласие   — независимо
+apps/accounts   родител (User), деца, вход, съгласие   — независимо
 apps/content    дни, клипове, награди                  — не зависи от нищо
 apps/progress   XP, нива, стрийк, показатели           — зависи от content
 apps/locker     аватар, стикери, архиви, игри          — зависи от progress
-data/        game.toml, content/days, content/clips, legal
+data/        game.toml, content/days, content/clips, legal, nicknames.toml
 scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 ```
 
@@ -78,7 +84,8 @@ uv run --env-file .env python manage.py cleanup   # непотвърдени с�
 - Промяна, която противоречи на записано решение, обновява `docs/decisions.md`
   в същото парче.
 - Ново поле с лични данни (родител, дете, логове) = ред в
-  `docs/data-inventory.md` в същото парче, с причина и срок.
+  `docs/data-inventory.md` в същото парче, с причина и срок. За `Child` това
+  проверява `tests/test_data_inventory.py`.
 
 ## Забранено
 
@@ -94,6 +101,8 @@ uv run --env-file .env python manage.py cleanup   # непотвърдени с�
 - Да добавяш изключения в `scripts/audit-exceptions.toml` или
   `.gitleaksignore`. Това решава собственикът; ти само предлагаш.
 - Емотикони в съдържанието и в интерфейса.
+- Да търсиш дете от страна на родителя с `Child.objects` — само през
+  `request.user.children` (чуждо дете е 404).
 - Данни от продукция на локална машина.
 - Продукционни тайни в CI.
 

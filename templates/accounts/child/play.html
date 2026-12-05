@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% blocktranslate with name=child.nickname %}Здравей, {{ name }}{% endblocktranslate %}</h1>
+  <div class="panel">
+    <p>{% translate "Тренировката на деня идва скоро." %}</p>
+  </div>
+  <form method="post" action="{% url 'accounts:child-logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="link">{% translate "Изход от това устройство" %}</button>
+  </form>
+{% endblock %}

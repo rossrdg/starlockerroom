@@ -13,6 +13,7 @@ one that triggered the lock.
 from __future__ import annotations
 
 import datetime as dt
+import enum
 import ipaddress
 from dataclasses import dataclass
 
@@ -23,6 +24,21 @@ from django.utils.crypto import salted_hmac
 from apps.accounts.models import Attempt, normalize_email
 
 _HMAC_SALT = "starlockerroom.accounts.limits"
+
+
+class Outcome(enum.Enum):
+    """How a limited check ended: parent login, password again, child code."""
+
+    SUCCESS = "success"
+    INVALID = "invalid"  # wrong email or password (or code) - one message for both
+    LOCKED = "locked"
+    UNVERIFIED = "unverified"
+
+
+@dataclass(frozen=True)
+class Result:
+    outcome: Outcome
+    retry_after: dt.timedelta | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +64,15 @@ def ip_rule() -> Rule:
     )
 
 
+def child_rule() -> Rule:
+    return Rule(
+        Attempt.Kind.CHILD_CODE,
+        settings.CHILD_CODE_MAX_ATTEMPTS,
+        settings.CHILD_CODE_WINDOW,
+        settings.CHILD_CODE_LOCKOUT,
+    )
+
+
 def hash_key(value: str) -> str:
     return salted_hmac(_HMAC_SALT, value, algorithm="sha256").hexdigest()
 
@@ -58,6 +83,10 @@ def email_key(email: str) -> str:
 
 def ip_key(ip: str) -> str:
     return hash_key(f"ip:{ip}")
+
+
+def child_key(child_id: int) -> str:
+    return hash_key(f"child:{child_id}")
 
 
 def client_ip(request: HttpRequest) -> str:

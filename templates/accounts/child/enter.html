@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Влез в съблекалнята" %}</h1>
+  <form method="post" novalidate class="panel">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <p>{{ form.code.label_tag }} {{ form.code }} {{ form.code.errors }}</p>
+    <button type="submit">{% translate "Влез" %}</button>
+  </form>
+{% endblock %}

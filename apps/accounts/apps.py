@@ -6,3 +6,6 @@ class AccountsConfig(AppConfig):
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.accounts"
+
+    def ready(self) -> None:
+        from apps.accounts import checks  # noqa: F401 - registers the system checks

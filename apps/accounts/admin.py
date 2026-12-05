@@ -2,7 +2,9 @@
 
 Consent records are evidence: read-only, no adding, no deleting here (they go
 when the account goes). Attempt records are not in the admin at all - they are
-hashes that mean nothing to a person and live for a day.
+hashes that mean nothing to a person and live for a day. Children are shown
+under their parent, read-only and without the link or the code hash: staff
+have no reason to get in as a child.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 
-from apps.accounts.models import ConsentRecord, User
+from apps.accounts.models import Child, ConsentRecord, User
 
 
 class UserCreationForm(AdminUserCreationForm):
@@ -41,6 +43,17 @@ class ConsentInline(admin.TabularInline):
         return False
 
 
+class ChildInline(admin.TabularInline):
+    model = Child
+    extra = 0
+    can_delete = False
+    fields = ("nickname", "created_at")
+    readonly_fields = fields
+
+    def has_add_permission(self, request: Any, obj: Any = None) -> bool:
+        return False
+
+
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     form = UserEditForm
@@ -50,7 +63,7 @@ class UserAdmin(BaseUserAdmin):
     list_filter = ("is_active", "is_staff", "is_superuser")
     search_fields = ("email",)
     readonly_fields = ("date_joined", "last_login", "email_verified_at")
-    inlines = (ConsentInline,)
+    inlines = (ChildInline, ConsentInline)
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         ("Състояние", {"fields": ("is_active", "email_verified_at", "date_joined", "last_login")}),

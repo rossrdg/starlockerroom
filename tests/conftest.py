@@ -96,3 +96,26 @@ def plain_http(settings) -> None:
     `check --deploy` and by the cookie test in a fresh process.
     """
     settings.SECURE_SSL_REDIRECT = False
+
+
+# --- Children (slice 4b) -------------------------------------------------------
+
+
+@pytest.fixture
+def make_parent(django_user_model, clock: FakeClock):
+    """Another confirmed parent, by email."""
+
+    def _make(email: str):
+        return django_user_model.objects.create_user(
+            email, GOOD_PASSWORD, is_active=True, email_verified_at=clock.now()
+        )
+
+    return _make
+
+
+@pytest.fixture
+def child_and_code(parent):
+    """A child of `parent`, with its code in clear (as shown once to the parent)."""
+    from apps.accounts import services
+
+    return services.create_child(parent)

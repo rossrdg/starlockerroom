@@ -156,7 +156,9 @@ def test_consent_records_are_read_only_in_the_admin(django_user_model, client: C
     assert client.get(reverse("admin:accounts_consentrecord_add")).status_code == 403
     delete_url = reverse("admin:accounts_consentrecord_delete", args=[record.pk])
     assert client.post(delete_url, {"post": "yes"}).status_code == 403
-    assert ConsentRecord.objects.filter(pk=record.pk, consent_version="1").exists()
+    assert ConsentRecord.objects.filter(
+        pk=record.pk, consent_version=legal.texts().consent.version
+    ).exists()
 
 
 # --- 7: drafts never reach a real parent -----------------------------------
@@ -291,3 +293,18 @@ def test_the_link_stops_working_if_the_email_changes(client: Client) -> None:
     link = link_from(mail.outbox[0])
     User.objects.update(email="other@mail.bg")
     assert client.get(link).status_code == 400
+
+
+# --- Slice 4b, behaviour 43: one pair of checkboxes for all the children -------
+
+
+def test_the_consent_texts_speak_of_all_the_children_in_version_2(
+    client: Client, open_registration
+) -> None:
+    texts = legal.texts()
+    assert texts.consent.version == "2"
+    assert "децата, които добавям" in texts.consent.age_label
+    assert "всяко от тях" in texts.consent.age_label
+    assert "тези деца" in texts.consent.processing_label
+    page = client.get(reverse("accounts:register")).content.decode()
+    assert "децата, които добавям" in page
