@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% blocktranslate with name=child.nickname %}Здравей, {{ name }}{% endblocktranslate %}</h1>
+  {% with level=progress.level %}
+    <p class="muted">
+      {% blocktranslate with n=level.number %}Ниво {{ n }}{% endblocktranslate %}
+      · {{ level.xp }} XP
+      · {% blocktranslate with n=progress.streak %}Стрийк {{ n }}{% endblocktranslate %}
+    </p>
+    {% if level.next_at %}
+      <progress class="xp" value="{{ level.xp }}" max="{{ level.next_at }}" aria-label="{% translate 'Към следващото ниво' %}"></progress>
+      <p class="muted">{% blocktranslate with xp=level.to_next n=level.number|add:1 %}Още {{ xp }} XP до ниво {{ n }}{% endblocktranslate %}</p>
+    {% else %}
+      <p class="muted">{% translate "Най-високото ниво за сезона." %}</p>
+    {% endif %}
+  {% endwith %}
+
+  <div class="panel">
+    <ul class="card">
+      {% for stat in card %}
+        <li>
+          <span>{{ stat.label }}</span>
+          {% if stat.locked %}
+            <span class="muted">{% translate "Отключва се с клиповете" %}</span>
+          {% else %}
+            <strong>{{ stat.value }}</strong>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {% with today=progress.today day=progress.day %}
+    {% if today.screen == "season_over" %}
+      <div class="panel">
+        <h2>{% blocktranslate with n=progress.season %}Сезон {{ n }} завърши{% endblocktranslate %}</h2>
+        <p>{% blocktranslate with n=progress.level.number xp=progress.level.xp %}Стигна ниво {{ n }} с {{ xp }} XP. Картата горе е твоят сезон.{% endblocktranslate %}</p>
+        <p class="muted">{% translate "Следващият сезон идва скоро." %}</p>
+      </div>
+    {% elif today.screen == "waiting" %}
+      <div class="panel">
+        {% if today.first_time %}
+          <p>{% translate "Денят още не е готов. Ела пак утре." %}</p>
+        {% else %}
+          <p>{% translate "Браво! Утре идва нов ден." %}</p>
+        {% endif %}
+      </div>
+    {% else %}
+      {% if day_done %}
+        <p class="message">{% translate "Браво! Днешният ден е минат. Утре идва нов." %}</p>
+      {% endif %}
+
+      <section class="panel story">
+        <p class="muted">{% blocktranslate with n=day.number %}Ден {{ n }} · Сутрин{% endblocktranslate %}</p>
+        <h2>{{ day.title }}</h2>
+        <p class="muted">{{ day.hero }}</p>
+        {% if today.started %}
+          {{ day.body|linebreaks }}
+          <p class="badge ok">{% translate "Прочетено" %}</p>
+        {% else %}
+          <p>{{ day.teaser }}</p>
+          {{ day.body|linebreaks }}
+          <form method="post" action="{% url 'progress:story' %}">
+            {% csrf_token %}
+            <input type="hidden" name="day" value="{{ day.number }}">
+            <button type="submit">{% translate "Прочетох" %}</button>
+          </form>
+        {% endif %}
+      </section>
+
+      {% if today.started %}
+        {% if progress.clip %}
+          <section class="panel">
+            <p class="muted">{% translate "Следобед · Клип" %}</p>
+            <h2>{{ progress.clip.title }}</h2>
+            <video controls preload="metadata" playsinline src="{% url 'progress:video' %}"></video>
+            {{ progress.clip.coach_tip|linebreaks }}
+            {% if today.clip_done %}
+              <p class="badge ok">{% translate "Гледано" %}</p>
+            {% else %}
+              <form method="post" action="{% url 'progress:clip' %}">
+                {% csrf_token %}
+                <input type="hidden" name="day" value="{{ day.number }}">
+                <button type="submit">{% translate "Гледах" %}</button>
+              </form>
+            {% endif %}
+          </section>
+        {% endif %}
+
+        <section class="panel">
+          <p class="muted">{% translate "Вечер · Въпрос" %}</p>
+          <h2>{{ day.quiz_question }}</h2>
+          {% if today.quiz_done %}
+            {% if today.quiz_correct %}
+              <p class="badge ok">{% translate "Вярно" %}</p>
+              <p>{{ day.quiz_feedback_correct }}</p>
+            {% else %}
+              <p class="badge warn">{% translate "Не точно" %}</p>
+              <p>{{ day.quiz_feedback_wrong }}</p>
+              {% for option in day.options.all %}{% if option.is_correct %}
+                <p>{% blocktranslate with text=option.text %}Верният отговор: {{ text }}{% endblocktranslate %}</p>
+              {% endif %}{% endfor %}
+            {% endif %}
+          {% else %}
+            <form method="post" action="{% url 'progress:quiz' %}">
+              {% csrf_token %}
+              <input type="hidden" name="day" value="{{ day.number }}">
+              {% for option in day.options.all %}
+                <p class="check">
+                  <input type="radio" name="option" value="{{ option.option_id }}" id="option-{{ option.option_id }}" required>
+                  <label for="option-{{ option.option_id }}">{{ option.text }}</label>
+                </p>
+              {% endfor %}
+              <p class="muted">{% translate "Имаш един опит." %}</p>
+              <button type="submit">{% translate "Отговори" %}</button>
+            </form>
+          {% endif %}
+        </section>
+      {% endif %}
+    {% endif %}
+
+    {% if today.screen != "season_over" %}
+      <section class="panel">
+        <p class="muted">{% translate "Навици · по всяко време" %}</p>
+        {% if today.habits_done %}
+          <p class="badge ok">{% translate "Отчетени за днес" %}</p>
+        {% else %}
+          <form method="post" action="{% url 'progress:habits' %}">
+            {% csrf_token %}
+            {% for field in habits_form %}
+              <fieldset class="habit">
+                <legend>{{ field.label }}</legend>
+                {% for choice in field %}<label class="inline">{{ choice.tag }} {{ choice.choice_label }}</label>{% endfor %}
+              </fieldset>
+            {% endfor %}
+            <p class="muted">{% translate "Честният отговор носи същите точки като „да“." %}</p>
+            <button type="submit">{% translate "Отчети" %}</button>
+          </form>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endwith %}
+
+  <form method="post" action="{% url 'accounts:child-logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="link">{% translate "Изход от това устройство" %}</button>
+  </form>
+{% endblock %}

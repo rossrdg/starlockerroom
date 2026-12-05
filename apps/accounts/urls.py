@@ -42,8 +42,7 @@ urlpatterns = [
     path("parent/children/<int:child_id>/code/", child_views.child_new_code, name="child-new-code"),
     path("parent/children/<int:child_id>/delete/", child_views.child_delete, name="child-delete"),
     path("privacy/", views.privacy, name="privacy"),
-    # The child's side. /play/ is a greeting until the daily cycle (slice 5).
+    # The child's side. The game itself (/play/) is apps.progress.
     path("k/<str:token>/", child_views.child_enter, name="child-enter"),
-    path("play/", child_views.play, name="play"),
     path("play/logout/", child_views.child_logout, name="child-logout"),
 ]

@@ -17,7 +17,7 @@ from typing import Any
 
 from django.core.exceptions import ImproperlyConfigured
 
-PHASES = ("morning", "afternoon", "evening")
+ACTIONS = ("story", "clip", "quiz", "habits")
 STATS = ("dribble", "shooting", "passing", "speed", "discipline", "game_iq")
 
 
@@ -53,8 +53,9 @@ def _positive_int(value: Any, dotted: str, path: Path) -> int:
 
 
 def _validate(config: dict[str, Any], path: Path) -> None:
-    for phase in PHASES:
-        _positive_int(_require(config, f"xp.phase.{phase}", path), f"xp.phase.{phase}", path)
+    for action in ACTIONS:
+        dotted = f"xp.action.{action}"
+        _positive_int(_require(config, dotted, path), dotted, path)
 
     wrong = _require(config, "xp.quiz_wrong_answer_divisor", path)
     _positive_int(wrong, "xp.quiz_wrong_answer_divisor", path)
@@ -63,17 +64,25 @@ def _validate(config: dict[str, Any], path: Path) -> None:
     if not isinstance(streak, dict) or not streak:
         raise ImproperlyConfigured(f"{path}: xp.streak_bonus must be a table of day -> bonus")
     for day, bonus in streak.items():
-        if not day.isdigit():
+        if not day.isdigit() or int(day) == 0:
             raise ImproperlyConfigured(
-                f"{path}: xp.streak_bonus keys must be day numbers, got {day!r}"
+                f"{path}: xp.streak_bonus keys must be day numbers from 1, got {day!r}"
             )
         _positive_int(bonus, f"xp.streak_bonus.{day}", path)
+
+    missed = _require(config, "streak.missed_days_allowed", path)
+    if not isinstance(missed, int) or isinstance(missed, bool) or missed < 0:
+        raise ImproperlyConfigured(
+            f"{path}: streak.missed_days_allowed must be a whole number from 0, got {missed!r}"
+        )
 
     thresholds = _require(config, "levels.xp_thresholds", path)
     if not isinstance(thresholds, list) or len(thresholds) < 2:
         raise ImproperlyConfigured(
             f"{path}: levels.xp_thresholds must be a list of at least 2 numbers"
         )
+    if any(not isinstance(value, int) or isinstance(value, bool) for value in thresholds):
+        raise ImproperlyConfigured(f"{path}: levels.xp_thresholds must be whole numbers")
     if thresholds[0] != 0:
         raise ImproperlyConfigured(f"{path}: levels.xp_thresholds must start at 0 (level 1)")
     if any(later <= earlier for earlier, later in itertools.pairwise(thresholds)):
@@ -81,16 +90,15 @@ def _validate(config: dict[str, Any], path: Path) -> None:
 
     start = _positive_int(_require(config, "stats.start_value", path), "stats.start_value", path)
     maximum = _positive_int(_require(config, "stats.max_value", path), "stats.max_value", path)
-    per_level = _positive_int(
-        _require(config, "stats.max_growth_per_level", path), "stats.max_growth_per_level", path
+    _positive_int(
+        _require(config, "stats.points_per_action", path), "stats.points_per_action", path
     )
     if start >= maximum:
         raise ImproperlyConfigured(f"{path}: stats.start_value must be below stats.max_value")
-    if per_level >= maximum:
-        raise ImproperlyConfigured(
-            f"{path}: stats.max_growth_per_level must be below stats.max_value"
-        )
 
     names = _require(config, "stats.names", path)
     if not isinstance(names, list) or sorted(names) != sorted(STATS):
         raise ImproperlyConfigured(f"{path}: stats.names must list exactly {', '.join(STATS)}")
+
+    _positive_int(_require(config, "season.number", path), "season.number", path)
+    _positive_int(_require(config, "season.days", path), "season.days", path)

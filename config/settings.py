@@ -43,8 +43,8 @@ DATABASES = {
 
 #: Folder with the weekly exercise clips. Deliberately outside the repository:
 #: the clips are large binaries and never belong in git. The folder may be
-#: empty or missing - the application starts anyway and the afternoon phase
-#: shows a placeholder instead of a broken player.
+#: empty or missing - the application starts anyway; the child sees no clip
+#: (and loses nothing) until its video is there.
 CONTENT_VIDEO_DIR = Path(env.required("CONTENT_VIDEO_DIR"))
 
 _FAKE_NOW_RAW = env.optional("FAKE_NOW")
@@ -228,6 +228,9 @@ AUTH_USER_MODEL = "accounts.User"
 
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "accounts:dashboard"
+#: Where a child lands after the code and after signing out. A name, not an
+#: import: accounts does not depend on the game (apps.progress) - only on this.
+CHILD_HOME_URL = "progress:play"
 
 # NIST SP 800-63B rev. 4: a password that is the only factor is at least 15
 # characters. No composition rules, no forced rotation; spaces and Cyrillic are

@@ -13,8 +13,11 @@ XP, нива, стрийк, карта на играча с шест показ�
 
 ## Твърди правила (поуки от прототипа, всяка с автоматична преграда)
 
-1. **XP и прогрес се определят само от сървъра.** Клиентът никога не изпраща
-   точки. Преграда: тестове в `apps/progress`.
+1. **XP и прогрес се определят само от сървъра.** Клиентът праща само какво е
+   направено, никога точки. Правилата са чисти функции в
+   `apps/progress/rules.py`. Преграда: `tests/test_progress_cycle.py`,
+   `tests/test_progress_simulation.py` и 100 % покритие на клоновете на
+   `rules.py` в CI.
 2. **Един модел на показателите навсякъде** — шестте имена са в `data/game.toml`
    и никъде другаде. Преграда: `tests/test_game_toml.py`.
 3. **Конфигурация само през environment.** Липсваща задължителна променлива
@@ -46,7 +49,7 @@ XP, нива, стрийк, карта на играча с шест показ�
 config/      settings, clock, зареждане и валидация на game.toml
 apps/accounts   родител (User), деца, вход, съгласие   — независимо
 apps/content    дни, клипове, награди                  — не зависи от нищо
-apps/progress   XP, нива, стрийк, показатели           — зависи от content
+apps/progress   /play/, XP, нива, стрийк, показатели    — зависи от content и accounts
 apps/locker     аватар, стикери, архиви, игри          — зависи от progress
 data/        game.toml, content/days, content/clips, legal, nicknames.toml
 scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
@@ -54,7 +57,8 @@ scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 
 Бизнес логиката е в `services.py` на съответното приложение. Правилата за
 XP, нива и стрийк са чисти функции в `apps/progress/rules.py` — без база,
-без заявки, часовникът се подава като параметър.
+без заявки, часовникът се подава като параметър. `accounts` не импортира
+`progress`: детето се пренасочва към `settings.CHILD_HOME_URL`.
 
 ## Команди
 

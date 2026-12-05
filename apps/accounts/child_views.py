@@ -202,13 +202,13 @@ def child_enter(request: HttpRequest, token: str) -> HttpResponse:
     if child is None:
         return _link_invalid(request)
     if request.child is not None and request.child.pk == child.pk:
-        return redirect("accounts:play")
+        return redirect(settings.CHILD_HOME_URL)
     form = ChildCodeForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         now = clock.now()
         result = child_login.attempt(child, form.cleaned_data["code"], now)
         if result.outcome is Outcome.SUCCESS:
-            response = redirect("accounts:play")
+            response = redirect(settings.CHILD_HOME_URL)
             child_session.issue(response, child, now)
             return response
         if result.outcome is Outcome.LOCKED:
@@ -223,16 +223,8 @@ def child_enter(request: HttpRequest, token: str) -> HttpResponse:
     return render(request, "accounts/child/enter.html", {"form": form})
 
 
-@require_safe
-@never_cache
-def play(request: HttpRequest) -> HttpResponse:
-    if request.child is None:
-        return render(request, "accounts/child/signed_out.html")
-    return render(request, "accounts/child/play.html", {"child": request.child})
-
-
 @require_POST
 def child_logout(request: HttpRequest) -> HttpResponse:
-    response = redirect("accounts:play")
+    response = redirect(settings.CHILD_HOME_URL)
     child_session.clear(response)
     return response
