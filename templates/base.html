@@ -50,7 +50,7 @@
     ul.plain li { padding: 8px 0; border-bottom: 1px solid var(--line); }
     form p { margin: 0 0 16px; }
     label { display: block; margin-bottom: 4px; }
-    input[type=email], input[type=password] {
+    input[type=email], input[type=password], input[type=text] {
       width: 100%;
       padding: 10px 12px;
       border: 1px solid var(--line);
@@ -76,6 +76,11 @@
       cursor: pointer;
     }
     button.link { background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+    button.danger { background: #da3633; }
+    a.danger { color: #ff7b72; }
+    .nickname { font-size: 1.2rem; font-weight: 600; margin: 0 0 8px; }
+    .secret { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+    .secret.code { font-size: 2rem; letter-spacing: 0.1em; margin: 0 0 8px; }
   </style>
 </head>
 <body>

@@ -111,9 +111,10 @@ jobs:
       - name: Tests
         run: uv run coverage run -m pytest
 
-      - name: Full branch coverage of the login and the attempt limit
+      - name: Full branch coverage of the logins and the attempt limit
         # Decided in step 5: 100 % of branches for the attempt limit and the
-        # login (and, later, apps/progress/rules.py). The rest is reported only.
+        # logins (and, later, apps/progress/rules.py). Slice 4b added the
+        # child's login and session and the password-again check.
         run: |
-          uv run coverage report --fail-under=100 --include="apps/accounts/limits.py,apps/accounts/login.py"
+          uv run coverage report --fail-under=100 --include="apps/accounts/limits.py,apps/accounts/login.py,apps/accounts/reauth.py,apps/accounts/child_login.py,apps/accounts/child_session.py"
           uv run coverage report --fail-under=0

@@ -3,29 +3,17 @@
 from __future__ import annotations
 
 import datetime as dt
-import enum
-from dataclasses import dataclass
 
 from django.contrib.auth import login
 from django.http import HttpRequest
 
-from apps.accounts import limits, services
+from apps.accounts import limits, reauth, services
+from apps.accounts.limits import Outcome, Result
 from apps.accounts.models import User
 
+__all__ = ["Outcome", "Result", "attempt_login"]
+
 _BACKEND = "django.contrib.auth.backends.ModelBackend"
-
-
-class Outcome(enum.Enum):
-    SUCCESS = "success"
-    INVALID = "invalid"  # wrong email or password - one message for both
-    LOCKED = "locked"
-    UNVERIFIED = "unverified"
-
-
-@dataclass(frozen=True)
-class Result:
-    outcome: Outcome
-    retry_after: dt.timedelta | None = None
 
 
 def attempt_login(request: HttpRequest, email: str, password: str, now: dt.datetime) -> Result:
@@ -59,4 +47,5 @@ def attempt_login(request: HttpRequest, email: str, password: str, now: dt.datet
 
     limits.clear(limits.email_rule(), email_key)
     login(request, user, backend=_BACKEND)
+    reauth.mark(request, now)  # the login itself counts as a fresh password
     return Result(Outcome.SUCCESS)

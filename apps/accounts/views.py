@@ -159,7 +159,12 @@ def change_password(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_safe
 def dashboard(request: HttpRequest) -> HttpResponse:
-    return render(request, "accounts/dashboard.html")
+    children = list(request.user.children.all())
+    return render(
+        request,
+        "accounts/dashboard.html",
+        {"children": children, "can_add": len(children) < settings.MAX_CHILDREN_PER_PARENT},
+    )
 
 
 @require_safe

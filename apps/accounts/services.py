@@ -1,24 +1,29 @@
-"""What happens to a parent account: register, confirm, reset, change, clean up.
+"""What happens to a parent account and to the children under it.
 
-The login itself, with the attempt limit, is in apps.accounts.login.
+Parent: register, confirm, reset, change, clean up. Children: create, nickname,
+code, link, sign out everywhere, delete. The logins themselves, with the
+attempt limit, are in apps.accounts.login and apps.accounts.child_login.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import secrets
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.mail import EmailMessage
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.http import HttpRequest
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from apps.accounts import limits, tokens
+from apps.accounts import limits, nicknames, tokens
 from apps.accounts.legal import LegalTexts
-from apps.accounts.models import ConsentRecord, User, normalize_email
+from apps.accounts.models import Child, ConsentRecord, User, normalize_email
 from config import clock
 
 SUBJECTS = {
@@ -146,3 +151,92 @@ def cleanup(now: dt.datetime) -> tuple[int, int]:
     accounts = stale.count()
     stale.delete()  # consent records go with them (on_delete=CASCADE)
     return accounts, limits.delete_old(now)
+
+
+# --- Children (slice 4b) --------------------------------------------------------
+
+
+class TooManyChildren(Exception):
+    """The parent already has MAX_CHILDREN_PER_PARENT children."""
+
+
+def new_link_token() -> str:
+    """128 random bits, 22 URL-safe characters."""
+    return secrets.token_urlsafe(16)
+
+
+def new_code() -> str:
+    length = settings.CHILD_ENTRY_CODE_LENGTH
+    return f"{secrets.randbelow(10**length):0{length}d}"
+
+
+def format_code(code: str) -> str:
+    """`048213` -> `048 213`, easier to read out to a child."""
+    half = len(code) // 2
+    return f"{code[:half]} {code[half:]}"
+
+
+def _locked_parent(parent: User) -> User:
+    """Serialises changes to one parent's children (the cap, unique nicknames)."""
+    return User.objects.select_for_update().get(pk=parent.pk)
+
+
+def create_child(parent: User) -> tuple[Child, str]:
+    """Creates a child with a nickname, a link and a code. Returns the code in clear.
+
+    The code exists in clear only in this return value: the caller shows it
+    once and it is gone.
+    """
+    with transaction.atomic():
+        parent = _locked_parent(parent)
+        taken = set(parent.children.values_list("nickname", flat=True))
+        if len(taken) >= settings.MAX_CHILDREN_PER_PARENT:
+            raise TooManyChildren
+        code = new_code()
+        child = Child.objects.create(
+            parent=parent,
+            nickname=nicknames.generate(taken),
+            link_token=new_link_token(),
+            code_hash=make_password(code),
+            created_at=clock.now(),
+        )
+    return child, code
+
+
+def change_nickname(child: Child) -> None:
+    with transaction.atomic():
+        parent = _locked_parent(child.parent)
+        taken = set(parent.children.values_list("nickname", flat=True))
+        child.nickname = nicknames.generate(taken)
+        child.save(update_fields=["nickname"])
+
+
+def log_out_everywhere(child: Child) -> None:
+    """Every cookie issued so far stops at the next request."""
+    Child.objects.filter(pk=child.pk).update(login_version=F("login_version") + 1)
+    child.refresh_from_db(fields=["login_version"])
+
+
+def change_code(child: Child) -> str:
+    """A new code (returned in clear, shown once); the child is signed out everywhere."""
+    code = new_code()
+    child.code_hash = make_password(code)
+    child.save(update_fields=["code_hash"])
+    log_out_everywhere(child)
+    return code
+
+
+def change_link_and_code(child: Child) -> str:
+    """A new link and a new code; the old link stops at once."""
+    child.link_token = new_link_token()
+    child.save(update_fields=["link_token"])
+    return change_code(child)
+
+
+def delete_child(child: Child) -> None:
+    """For good: no archive, no soft delete. Everything under the child goes with it."""
+    child.delete()
+
+
+def child_link(request: HttpRequest, child: Child) -> str:
+    return request.build_absolute_uri(reverse("accounts:child-enter", args=[child.link_token]))

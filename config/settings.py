@@ -153,6 +153,29 @@ PARENT_SESSION_MAX_AGE = dt.timedelta(days=14)
 #: Length of the code the child types after opening the personal link.
 CHILD_ENTRY_CODE_LENGTH = 6
 
+#: A parent may add up to this many children (slice 4b: several from the start).
+MAX_CHILDREN_PER_PARENT = 3
+
+#: Wrong codes for one child: this many in the window lock that child's link for
+#: the lockout, counted from the failure that reached the limit. There is no
+#: limit per IP for the child on purpose: a whole academy shares one wifi, and
+#: without the 128-bit link there is nothing to guess (decisions.md, slice 4b).
+CHILD_CODE_MAX_ATTEMPTS = 5
+CHILD_CODE_WINDOW = dt.timedelta(minutes=15)
+CHILD_CODE_LOCKOUT = dt.timedelta(minutes=15)
+
+#: The child's cookie (signed, no server state) is reissued at most this often,
+#: which is what moves the CHILD_SESSION_MAX_AGE deadline with activity.
+CHILD_COOKIE_NAME = "slr_child"
+CHILD_COOKIE_RENEW_AFTER = dt.timedelta(days=1)
+
+#: Sensitive actions on a child (show the link, new code, new link, delete) need
+#: the parent's password within this long - the login itself counts.
+REAUTH_MAX_AGE = dt.timedelta(minutes=10)
+
+#: Words for the generated nicknames of children.
+NICKNAMES_PATH = BASE_DIR / "data" / "nicknames.toml"
+
 # --------------------------------------------------------------------------
 # Django
 # --------------------------------------------------------------------------
@@ -177,6 +200,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.accounts.child_session.ChildMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]

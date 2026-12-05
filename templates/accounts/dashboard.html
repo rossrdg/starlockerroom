@@ -7,11 +7,43 @@
   <h1>{% translate "Родителско табло" %}</h1>
   <p class="muted">{{ user.email }}</p>
 
-  <div class="panel">
-    <p>{% translate "Тук ще създадете игровия профил на детето и ще виждате напредъка му." %}</p>
-    <p class="muted">{% translate "Идва скоро." %}</p>
-  </div>
+  <h2>{% translate "Деца" %}</h2>
+  {% for child in children %}
+    <div class="panel child">
+      <p class="nickname">{{ child.nickname }}</p>
+      <ul class="plain">
+        <li><a href="{% url 'accounts:child-link' child.pk %}">{% translate "Покажи линка" %}</a></li>
+        <li><a href="{% url 'accounts:child-new-code' child.pk %}">{% translate "Нов код" %}</a></li>
+        <li><a href="{% url 'accounts:child-new-link' child.pk %}">{% translate "Нов линк и код" %}</a></li>
+        <li>
+          <form method="post" action="{% url 'accounts:child-nickname' child.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="link">{% translate "Друг псевдоним" %}</button>
+          </form>
+        </li>
+        <li>
+          <form method="post" action="{% url 'accounts:child-logout-everywhere' child.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="link">{% translate "Изпиши от всички устройства" %}</button>
+          </form>
+        </li>
+        <li><a href="{% url 'accounts:child-delete' child.pk %}" class="danger">{% translate "Изтрий профила" %}</a></li>
+      </ul>
+    </div>
+  {% empty %}
+    <p class="muted">{% translate "Още няма игрови профил. Създайте го - детето получава псевдоним, линк и код за вход." %}</p>
+  {% endfor %}
 
+  {% if can_add %}
+    <form method="post" action="{% url 'accounts:child-add' %}">
+      {% csrf_token %}
+      <button type="submit">{% translate "Добави дете" %}</button>
+    </form>
+  {% else %}
+    <p class="muted">{% blocktranslate count n=children|length %}Най-много {{ n }} дете.{% plural %}Най-много {{ n }} деца.{% endblocktranslate %}</p>
+  {% endif %}
+
+  <h2>{% translate "Сметка" %}</h2>
   <ul class="plain">
     <li><a href="{% url 'accounts:change-password' %}">{% translate "Смяна на паролата" %}</a></li>
     <li><a href="{% url 'accounts:privacy' %}">{% translate "Политика за поверителност" %}</a></li>

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{{ child.nickname }} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{{ child.nickname }}</h1>
+  <div class="panel">
+    {% if kind == "code" %}
+      <p>{% translate "Нов код за вход. Старият спира да работи, а детето се изписва от всички устройства. Линкът остава същият." %}</p>
+    {% elif kind == "link" %}
+      <p>{% translate "Нов линк и нов код. Старият линк спира да работи веднага, а детето се изписва от всички устройства." %}</p>
+    {% else %}
+      <p>{% blocktranslate with name=child.nickname %}Изтривате {{ name }} и целия напредък. Това не може да се върне.{% endblocktranslate %}</p>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      {% if kind == "delete" %}
+        <button type="submit" class="danger">{% translate "Изтрий завинаги" %}</button>
+      {% elif kind == "link" %}
+        <button type="submit">{% translate "Нов линк и код" %}</button>
+      {% else %}
+        <button type="submit">{% translate "Нов код" %}</button>
+      {% endif %}
+    </form>
+  </div>
+  <p class="muted"><a href="{% url 'accounts:dashboard' %}">{% translate "Отказ" %}</a></p>
+{% endblock %}

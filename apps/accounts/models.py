@@ -2,7 +2,7 @@
 
 In this product the *parent* is the user: email and password, nothing else.
 The child is a separate model with no password, reached through a personal
-link and a code (slice 4b).
+link and a code (slice 4b). A parent may have several children.
 
 What is stored and why is listed in docs/data-inventory.md. A new field with
 personal data needs a row there in the same slice.
@@ -132,6 +132,7 @@ class Attempt(models.Model):
         LOGIN_EMAIL = "login_email", "грешен вход за имейл"
         LOGIN_IP = "login_ip", "грешен вход от IP"
         EMAIL_SENT = "email_sent", "изпратено писмо"
+        CHILD_CODE = "child_code", "грешен код на дете"
 
     kind = models.CharField(max_length=16, choices=Kind.choices)
     key = models.CharField(max_length=64)
@@ -144,3 +145,35 @@ class Attempt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class Child(models.Model):
+    """The game profile of one child. No name, no age, no password.
+
+    The child gets in with the personal link (`link_token`, kept in clear so the
+    parent can copy it again - it plays the part of a user name) and a 6-digit
+    code (only its hash). Raising `login_version` signs the child out on every
+    device: the signed cookie carries the version it was issued with.
+    Every field is listed in docs/data-inventory.md (a test checks it).
+    """
+
+    parent = models.ForeignKey(User, on_delete=models.CASCADE, related_name="children")
+    #: Generated from data/nicknames.toml, never typed by a person.
+    nickname = models.CharField("псевдоним", max_length=32)
+    link_token = models.CharField("линк за вход", max_length=32, unique=True)
+    code_hash = models.CharField("hash на кода", max_length=128)
+    login_version = models.PositiveIntegerField("версия на входа", default=1)
+    created_at = models.DateTimeField("създаден", default=clock.now)
+
+    class Meta:
+        verbose_name = "дете"
+        verbose_name_plural = "деца"
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["parent", "nickname"], name="accounts_child_nickname_per_parent"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.nickname

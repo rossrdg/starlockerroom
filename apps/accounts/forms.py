@@ -72,3 +72,28 @@ class LoginForm(forms.Form):
 
 class ForgotPasswordForm(forms.Form):
     email = _email_field()
+
+
+class ConfirmPasswordForm(forms.Form):
+    """The parent's password again, before a sensitive action on a child."""
+
+    password = _password_field(_("Парола"), "current-password")
+
+
+class ChildCodeForm(forms.Form):
+    """The 6-digit code. The browser must not remember it (autocomplete off)."""
+
+    code = forms.CharField(
+        label=_("Кодът от родителя ти"),
+        max_length=16,
+        strip=True,
+        widget=forms.TextInput(
+            attrs={
+                "inputmode": "numeric",
+                "autocomplete": "off",
+                "autocapitalize": "off",
+                "spellcheck": "false",
+                "autofocus": True,
+            }
+        ),
+    )
