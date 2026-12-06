@@ -42,7 +42,7 @@ def enter(client: Client, child: Child, code: str):
 
 
 def child_in(client: Client) -> bool:
-    page = client.get(reverse("accounts:play"))
+    page = client.get(reverse("progress:play"))
     return page.status_code == 200 and "child" in page.context
 
 

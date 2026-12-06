@@ -1,4 +1,6 @@
-"""Slice 4b, behaviour 48: every field of the child is listed in data-inventory.md.
+"""Every field of the child and of its progress is listed in data-inventory.md.
+
+Slice 4b, behaviour 48 (the child); slice 5, behaviour 30 (its progress).
 
 The rule in CLAUDE.md ("a new field with personal data = a row in the
 inventory") was paper only. For the child it is now a test: the section
@@ -11,6 +13,7 @@ import re
 from pathlib import Path
 
 from apps.accounts.models import Child
+from apps.progress.models import Action
 
 INVENTORY = Path(__file__).resolve().parent.parent / "docs" / "data-inventory.md"
 
@@ -25,4 +28,10 @@ def _section(title: str) -> str:
 def test_every_field_of_the_child_has_a_row_in_the_inventory() -> None:
     listed = set(re.findall(r"`accounts\.Child\.(\w+)`", _section("Дете")))
     fields = {field.name for field in Child._meta.concrete_fields} - {"id"}
+    assert listed == fields
+
+
+def test_every_field_of_the_progress_has_a_row_in_the_inventory() -> None:
+    listed = set(re.findall(r"`progress\.Action\.(\w+)`", _section("Прогрес на детето")))
+    fields = {field.name for field in Action._meta.concrete_fields} - {"id"}
     assert listed == fields

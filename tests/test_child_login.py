@@ -37,7 +37,7 @@ def wrong(code: str) -> str:
 
 
 def child_in(client: Client) -> bool:
-    page = client.get(reverse("accounts:play"))
+    page = client.get(reverse("progress:play"))
     return "child" in page.context
 
 
@@ -54,8 +54,8 @@ def test_link_and_right_code_let_the_child_in(child_and_code) -> None:
     form = kid.get(entry_url(child))
     assert form.status_code == 200
     response = enter(kid, child, code)
-    assert response["Location"] == reverse("accounts:play")
-    page = kid.get(reverse("accounts:play"))
+    assert response["Location"] == reverse("progress:play")
+    page = kid.get(reverse("progress:play"))
     assert f"Здравей, {child.nickname}" in page.content.decode()
 
 
@@ -194,7 +194,7 @@ def test_a_child_already_in_goes_straight_to_the_game(child_and_code) -> None:
     kid = Client()
     enter(kid, child, code)
     response = kid.get(entry_url(child))
-    assert response["Location"] == reverse("accounts:play")
+    assert response["Location"] == reverse("progress:play")
 
 
 def test_a_sibling_on_the_same_device_still_needs_a_code(parent, child_and_code) -> None:
@@ -204,7 +204,7 @@ def test_a_sibling_on_the_same_device_still_needs_a_code(parent, child_and_code)
     enter(device, child, code)
     assert device.get(entry_url(sibling)).status_code == 200
     enter(device, sibling, sibling_code)
-    assert device.get(reverse("accounts:play")).context["child"] == sibling
+    assert device.get(reverse("progress:play")).context["child"] == sibling
 
 
 # --- 21, 22: the form and what is stored ----------------------------------------
@@ -294,7 +294,7 @@ def test_60_days_away_signs_the_child_out_59_does_not(child_and_code, clock) -> 
     enter(away, child, code)
     # In real time, not on the wall clock: summer time starts inside these 60 days.
     clock.moment = clock.moment.astimezone(dt.UTC) + dt.timedelta(days=60, seconds=1)
-    response = away.get(reverse("accounts:play"))
+    response = away.get(reverse("progress:play"))
     assert "child" not in response.context
     assert response.cookies[COOKIE].value == ""  # the dead cookie is removed
 
@@ -304,10 +304,10 @@ def test_the_cookie_is_reissued_at_most_once_a_day(child_and_code, clock) -> Non
     kid = Client()
     enter(kid, child, code)
     clock.advance(hours=23)
-    assert COOKIE not in kid.get(reverse("accounts:play")).cookies
+    assert COOKIE not in kid.get(reverse("progress:play")).cookies
     clock.advance(hours=1)
-    assert COOKIE in kid.get(reverse("accounts:play")).cookies
-    assert COOKIE not in kid.get(reverse("accounts:play")).cookies
+    assert COOKIE in kid.get(reverse("progress:play")).cookies
+    assert COOKIE not in kid.get(reverse("progress:play")).cookies
 
 
 def sign(payload: object) -> str:
@@ -333,7 +333,7 @@ def test_a_forged_cookie_counts_as_none(child_and_code, clock, forge) -> None:
     kid = Client()
     value = enter(kid, child, code).cookies[COOKIE].value
     kid.cookies[COOKIE] = forge(child, value)
-    response = kid.get(reverse("accounts:play"))
+    response = kid.get(reverse("progress:play"))
     assert "child" not in response.context
     assert response.cookies[COOKIE].value == ""
 
@@ -379,7 +379,7 @@ def test_the_childs_cookie_opens_nothing_of_the_parent(child_and_code) -> None:
 
 
 def test_play_without_a_child_asks_for_the_link(client: Client) -> None:
-    page = client.get(reverse("accounts:play"))
+    page = client.get(reverse("progress:play"))
     assert page.status_code == 200
     assert "Отвори линка" in page.content.decode()
     assert COOKIE not in page.cookies

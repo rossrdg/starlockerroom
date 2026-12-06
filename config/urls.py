@@ -7,7 +7,8 @@ urlpatterns = [
     # Before admin.site.urls: the admin's own login form would skip the attempt limit.
     path("admin/login/", accounts_views.admin_login, name="admin-login"),
     path("admin/", admin.site.urls),
-    # Content preview only. The real daily cycle arrives with the progress slice.
+    # Content preview, for staff only. The child plays at /play/ (apps.progress).
     path("content/", include("apps.content.urls")),
+    path("", include("apps.progress.urls")),
     path("", include("apps.accounts.urls")),
 ]

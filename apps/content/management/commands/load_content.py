@@ -54,4 +54,4 @@ class Command(BaseCommand):
             if options["require_media"]:
                 raise CommandError(message)
             self.stdout.write(self.style.WARNING(message))
-            self.stdout.write("Следобедната фаза за тези дни ще показва надпис вместо плейър.")
+            self.stdout.write("Клипът за тези дни няма да се показва, докато видеото липсва.")

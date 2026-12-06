@@ -31,7 +31,7 @@ def game_day(moment: datetime | None = None) -> datetime:
     """Return ``moment`` (default: :func:`now`) in the game's own timezone.
 
     The day boundary is local midnight in Europe/Sofia, not UTC midnight: a
-    child who finishes the evening phase at 23:30 has finished it today.
+    child who answers the question at 23:30 has answered it today.
     """
     moment = moment or now()
     return moment.astimezone(TIMEZONE)
