@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load i18n data_page %}
+
+{% block title %}{% translate "Данни" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Данни" %}</h1>
+  <p class="muted">{% translate "Всичко, което пазим за вас и за децата ви. Същото е във файла за изтегляне, в машинночетим вид (JSON)." %}</p>
+
+  <p><a href="{% url 'accounts:data-download' %}" class="button">{% translate "Изтегли (JSON)" %}</a></p>
+
+  {% with parent=exported.parent %}
+    <div class="panel">
+      <h2>{% translate "Родител" %}</h2>
+      <dl class="facts">
+        <dt>{% translate "Имейл" %}</dt><dd>{{ parent.email }}</dd>
+        <dt>{% translate "Регистриран" %}</dt><dd>{{ parent.date_joined|moment }}</dd>
+        <dt>{% translate "Имейлът е потвърден" %}</dt><dd>{{ parent.email_verified_at|moment }}</dd>
+        <dt>{% translate "Последен вход" %}</dt><dd>{{ parent.last_login|moment }}</dd>
+        <dt>{% translate "Последно влизане (дата)" %}</dt><dd>{{ parent.last_seen_on|day }}</dd>
+        <dt>{% translate "Предупреден за неактивност" %}</dt><dd>{{ parent.inactivity_warned_on|day }}</dd>
+        <dt>{% translate "Грешни входове за 24 часа" %}</dt><dd>{{ parent.failed_logins_last_24h }}</dd>
+        <dt>{% translate "Писма за акаунта за 24 часа" %}</dt><dd>{{ parent.account_emails_last_24h }}</dd>
+      </dl>
+    </div>
+  {% endwith %}
+
+  <div class="panel">
+    <h2>{% translate "Съгласия" %}</h2>
+    <ul class="plain">
+      {% for consent in exported.consents %}
+        <li>
+          {% if consent.kind == "age_10_14" %}{% translate "Децата са на 10-14 години" %}{% else %}{% translate "Обработка на данните на децата" %}{% endif %}
+          <span class="muted">· {% blocktranslate with v=consent.consent_version p=consent.policy_version %}текст версия {{ v }}, политика версия {{ p }}{% endblocktranslate %} · {{ consent.accepted_at|moment }}</span>
+        </li>
+      {% empty %}
+        <li class="muted">{% translate "Няма записани съгласия." %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {% for item in children %}
+    {% with entry=item.entry %}
+      <div class="panel">
+        <h2>{{ entry.nickname }}</h2>
+        <dl class="facts">
+          <dt>{% translate "Създаден" %}</dt><dd>{{ entry.created_at|moment }}</dd>
+          <dt>{% translate "Последно в играта (дата)" %}</dt><dd>{{ entry.last_seen_on|day }}</dd>
+          <dt>{% translate "Версия на входа" %}</dt><dd>{{ entry.login_version }}</dd>
+          <dt>{% translate "Грешни кодове за 24 часа" %}</dt><dd>{{ entry.wrong_codes_last_24h }}</dd>
+        </dl>
+        {% for part in item.sections %}
+          {% include part.template with data=part.data %}
+        {% endfor %}
+      </div>
+    {% endwith %}
+  {% endfor %}
+
+  <div class="panel">
+    <h2>{% translate "Какво пазим, но не изнасяме" %}</h2>
+    <ul class="plain">
+      {% for row in exported.not_exported %}
+        <li>{{ row.why }} <span class="muted">({{ row.field }})</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="panel">
+    <h2>{% translate "Какво не събираме" %}</h2>
+    <p>{% translate "Рождена дата и възраст на детето, истинско име, снимки, качени файлове, гласови записи, местоположение, контакти, отговорите за навиците, избраната опция на въпроса. Няма реклами, класации и анализ от трети страни." %}</p>
+    <p class="muted">{% translate "Записите за неуспешни опити се пазят 24 часа, само като необратимо закодиран отпечатък. Записите по IP адрес не могат да се свържат с вас и затова не са тук." %}</p>
+  </div>
+
+  <p class="muted"><a href="{% url 'accounts:dashboard' %}">{% translate "Към таблото" %}</a></p>
+{% endblock %}

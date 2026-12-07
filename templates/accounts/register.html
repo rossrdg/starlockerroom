@@ -6,7 +6,7 @@
 {% block content %}
   <h1>{% translate "Регистрация на родител" %}</h1>
   <p class="muted">
-    {% translate "Сметката е ваша - на родителя. Профилът на детето създавате после, от нея." %}
+    {% translate "Акаунтът е ваш - на родителя. Профила на детето създавате после, от него." %}
   </p>
 
   <form method="post" novalidate class="panel">
@@ -24,8 +24,8 @@
     <div class="check">{{ form.consent }} <label for="{{ form.consent.id_for_label }}">{{ form.consent.label }}</label></div>
     {{ form.consent.errors }}
     <p class="muted"><a href="{% url 'accounts:privacy' %}" target="_blank">{{ policy.title }}</a></p>
-    <button type="submit">{% translate "Създай сметка" %}</button>
+    <button type="submit">{% translate "Създай акаунт" %}</button>
   </form>
 
-  <p class="muted">{% translate "Имате сметка?" %} <a href="{% url 'accounts:login' %}">{% translate "Вход" %}</a></p>
+  <p class="muted">{% translate "Имате акаунт?" %} <a href="{% url 'accounts:login' %}">{% translate "Вход" %}</a></p>
 {% endblock %}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Един скрипт за локалната среда.
 
-    python scripts/dev.py setup      # .env, git hooks, база, миграции
+    python scripts/dev.py setup      # .env (и липсващите в него), git hooks, база, миграции
     python scripts/dev.py start      # вдига базата и пуска сървъра
     python scripts/dev.py test       # пълните тестове
     python scripts/dev.py reset-db   # трие базата и я вдига наново
@@ -77,9 +77,46 @@ def manage(args: list[str]) -> None:
     run([uv(), "run", "--env-file", ENV_FILE.name, "python", "manage.py", *args])
 
 
+def _names(text: str) -> list[str]:
+    names = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#") and "=" in line:
+            names.append(line.split("=", 1)[0].strip())
+    return names
+
+
+def add_missing_variables(env_file: Path = ENV_FILE, example: Path = ENV_EXAMPLE) -> list[str]:
+    """Appends to an existing .env each variable of .env.example it lacks.
+
+    With the example's value - a new variable comes with a working local
+    default (SITE_URL in slice 6). Nothing already in .env is touched.
+    """
+    template = example.read_text(encoding="utf-8")
+    current = env_file.read_text(encoding="utf-8")
+    have = set(_names(current))
+    lines = [
+        raw.strip()
+        for raw in template.splitlines()
+        if raw.strip() and not raw.strip().startswith("#") and "=" in raw
+    ]
+    missing = [line for line in lines if line.split("=", 1)[0].strip() not in have]
+    if missing:
+        separator = "" if current.endswith("\n") or not current else "\n"
+        addition = "\n# Добавено от scripts/dev.py setup (ново в .env.example)\n"
+        env_file.write_text(
+            current + separator + addition + "\n".join(missing) + "\n", encoding="utf-8"
+        )
+    return [line.split("=", 1)[0].strip() for line in missing]
+
+
 def write_env_file() -> None:
     if ENV_FILE.exists():
-        print(".env вече съществува - не го пипам.")
+        added = add_missing_variables()
+        if added:
+            print(f".env съществува - добавих липсващите: {', '.join(added)}.")
+        else:
+            print(".env вече съществува - не го пипам.")
         return
     template = ENV_EXAMPLE.read_text(encoding="utf-8")
     template = template.replace(

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.accounts import child_views, views
+from apps.accounts import child_views, rights_views, views
 
 app_name = "accounts"
 
@@ -17,6 +17,10 @@ urlpatterns = [
     path("password/change/", views.change_password, name="change-password"),
     path("parent/", views.dashboard, name="dashboard"),
     path("parent/confirm/", child_views.confirm_password, name="confirm-password"),
+    path("parent/data/", rights_views.data, name="data"),
+    path("parent/data/download/", rights_views.data_download, name="data-download"),
+    path("parent/delete/", rights_views.account_delete, name="account-delete"),
+    path("deleted/", rights_views.account_deleted, name="account-deleted"),
     path("parent/children/add/", child_views.child_add, name="child-add"),
     path(
         "parent/children/<int:child_id>/nickname/",

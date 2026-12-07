@@ -20,6 +20,7 @@ from apps.accounts.models import Child
 from apps.content.models import Clip, Day
 from apps.content.services import video_is_available
 from apps.progress import rules
+from apps.progress.labels import STAT_LABELS, TECHNICAL_STATS
 from apps.progress.models import Action
 from apps.progress.rules import Kind, Record, Refusal
 from config import clock
@@ -105,12 +106,10 @@ def today_for(child: Child, now: dt.datetime) -> rules.Today:
 
 
 @dataclass(frozen=True)
-class Progress:
-    """Everything /play/ shows."""
+class Standing:
+    """How the child stands - what the parent's pages show. No content is read."""
 
     today: rules.Today
-    day: Day | None
-    clip: Clip | None
     level: rules.Level
     max_level: int
     streak: int
@@ -119,20 +118,14 @@ class Progress:
     season: int
 
 
-def progress(child: Child, now: dt.datetime) -> Progress:
+def standing(child: Child, now: dt.datetime) -> Standing:
     game = _game()
     records = history(child)
     on = game_date(now)
     available = available_from()
-    state = state_of(records, on, available)
-    day = None
-    if state.day_number is not None:
-        day = Day.objects.prefetch_related("options").get(number=state.day_number)
     stats_config = game["stats"]
-    return Progress(
-        today=state,
-        day=day,
-        clip=playable_clip(state.day_number),
+    return Standing(
+        today=state_of(records, on, available),
         level=rules.level(rules.total_xp(records), game["levels"]["xp_thresholds"]),
         max_level=len(game["levels"]["xp_thresholds"]),
         streak=streak_of(records, on, available),
@@ -146,6 +139,39 @@ def progress(child: Child, now: dt.datetime) -> Progress:
         any_video=any_video(),
         season=game["season"]["number"],
     )
+
+
+@dataclass(frozen=True)
+class Progress(Standing):
+    """Everything /play/ shows: the standing, and today's day of content and clip."""
+
+    day: Day | None = None
+    clip: Clip | None = None
+
+
+def progress(child: Child, now: dt.datetime) -> Progress:
+    base = standing(child, now)
+    day = None
+    if base.today.day_number is not None:
+        day = Day.objects.prefetch_related("options").get(number=base.today.day_number)
+    return Progress(
+        **{name: getattr(base, name) for name in Standing.__dataclass_fields__},
+        day=day,
+        clip=playable_clip(base.today.day_number),
+    )
+
+
+def card(progress: Standing) -> list[dict]:
+    """The six stats as the child and the parent see them, locked ones marked."""
+    return [
+        {
+            "name": name,
+            "label": STAT_LABELS[name],
+            "value": value,
+            "locked": name in TECHNICAL_STATS and not progress.any_video,
+        }
+        for name, value in progress.stats.items()
+    ]
 
 
 @dataclass

@@ -21,3 +21,20 @@ def nickname_words(app_configs: Any = None, **kwargs: Any) -> list[checks.CheckM
             for problem in error.problems
         ]
     return []
+
+
+@checks.register(checks.Tags.security, deploy=True)
+def site_url_is_https(app_configs: Any = None, **kwargs: Any) -> list[checks.CheckMessage]:
+    """The links in the emails of `cleanup` must not send a parent to plain http.
+
+    A deploy check, not a refusal to start: locally SITE_URL is
+    http://127.0.0.1:8000 also when DEBUG is switched off for a test.
+    """
+    if settings.SITE_URL.startswith("https://"):
+        return []
+    return [
+        checks.Warning(
+            f"SITE_URL is {settings.SITE_URL!r}; in production it must be https.",
+            id="accounts.W001",
+        )
+    ]

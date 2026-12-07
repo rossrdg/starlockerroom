@@ -8,28 +8,43 @@
   <p class="muted">{{ user.email }}</p>
 
   <h2>{% translate "Деца" %}</h2>
-  {% for child in children %}
-    <div class="panel child">
-      <p class="nickname">{{ child.nickname }}</p>
-      <ul class="plain">
-        <li><a href="{% url 'accounts:child-link' child.pk %}">{% translate "Покажи линка" %}</a></li>
-        <li><a href="{% url 'accounts:child-new-code' child.pk %}">{% translate "Нов код" %}</a></li>
-        <li><a href="{% url 'accounts:child-new-link' child.pk %}">{% translate "Нов линк и код" %}</a></li>
-        <li>
-          <form method="post" action="{% url 'accounts:child-nickname' child.pk %}">
-            {% csrf_token %}
-            <button type="submit" class="link">{% translate "Друг псевдоним" %}</button>
-          </form>
-        </li>
-        <li>
-          <form method="post" action="{% url 'accounts:child-logout-everywhere' child.pk %}">
-            {% csrf_token %}
-            <button type="submit" class="link">{% translate "Изпиши от всички устройства" %}</button>
-          </form>
-        </li>
-        <li><a href="{% url 'accounts:child-delete' child.pk %}" class="danger">{% translate "Изтрий профила" %}</a></li>
-      </ul>
-    </div>
+  {% for item in children %}
+    {% with child=item.child %}
+      <div class="panel child">
+        <p class="nickname">{{ child.nickname }}</p>
+        <p class="muted">{% blocktranslate with when=item.last_seen %}Последно в играта: {{ when }}{% endblocktranslate %}</p>
+        {% for part in item.summaries %}
+          {% include part.template with summary=part.summary %}
+        {% endfor %}
+
+        <p><a href="{% url 'accounts:child-link' child.pk %}">{% translate "Покажи линка" %}</a></p>
+
+        <details class="manage">
+          <summary>{% translate "Управление на профила" %}</summary>
+          <p class="group">{% translate "Вход" %}</p>
+          <ul class="plain">
+            <li><a href="{% url 'accounts:child-new-code' child.pk %}">{% translate "Нов код" %}</a></li>
+            <li><a href="{% url 'accounts:child-new-link' child.pk %}">{% translate "Нов линк и код" %}</a></li>
+            <li>
+              <form method="post" action="{% url 'accounts:child-logout-everywhere' child.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="link">{% translate "Изпиши от всички устройства" %}</button>
+              </form>
+            </li>
+          </ul>
+          <p class="group">{% translate "Профил" %}</p>
+          <ul class="plain">
+            <li>
+              <form method="post" action="{% url 'accounts:child-nickname' child.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="link">{% translate "Друг псевдоним" %}</button>
+              </form>
+            </li>
+          </ul>
+          <p class="danger-zone"><a href="{% url 'accounts:child-delete' child.pk %}" class="danger">{% translate "Изтрий профила" %}</a></p>
+        </details>
+      </div>
+    {% endwith %}
   {% empty %}
     <p class="muted">{% translate "Още няма игрови профил. Създайте го - детето получава псевдоним, линк и код за вход." %}</p>
   {% endfor %}
@@ -43,11 +58,15 @@
     <p class="muted">{% blocktranslate count n=children|length %}Най-много {{ n }} дете.{% plural %}Най-много {{ n }} деца.{% endblocktranslate %}</p>
   {% endif %}
 
-  <h2>{% translate "Сметка" %}</h2>
+  <h2>{% translate "Акаунт" %}</h2>
   <ul class="plain">
+    <li><a href="{% url 'accounts:data' %}">{% translate "Данни: какво пазим и изтегляне" %}</a></li>
     <li><a href="{% url 'accounts:change-password' %}">{% translate "Смяна на паролата" %}</a></li>
     <li><a href="{% url 'accounts:privacy' %}">{% translate "Политика за поверителност" %}</a></li>
   </ul>
+  {% if can_delete_account %}
+    <p class="danger-zone"><a href="{% url 'accounts:account-delete' %}" class="danger">{% translate "Изтрий акаунта" %}</a></p>
+  {% endif %}
 
   <form method="post" action="{% url 'accounts:logout' %}">
     {% csrf_token %}

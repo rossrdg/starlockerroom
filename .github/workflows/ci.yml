@@ -23,6 +23,7 @@ env:
   DJANGO_SECRET_KEY: ci-only-not-a-real-secret-aBxQ7mZ2pLrV9kTn4sYwE6hJ3dUgC8fM5oNqIzXb
   DJANGO_DEBUG: "false"
   DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost
+  SITE_URL: https://localhost
   DB_NAME: starlockerroom
   DB_USER: starlockerroom
   DB_PASSWORD: ci-only-not-a-real-password
@@ -111,10 +112,11 @@ jobs:
       - name: Tests
         run: uv run coverage run -m pytest
 
-      - name: Full branch coverage of the logins, the attempt limit and the game rules
+      - name: Full branch coverage of the logins, the attempt limit, the game and retention rules
         # Decided in step 5: 100 % of branches for the attempt limit, the
         # logins and apps/progress/rules.py. Slice 4b added the child's login
-        # and session and the password-again check; slice 5 the game rules.
+        # and session and the password-again check; slice 5 the game rules;
+        # slice 6 the rules for deleting inactive accounts.
         run: |
-          uv run coverage report --fail-under=100 --include="apps/accounts/limits.py,apps/accounts/login.py,apps/accounts/reauth.py,apps/accounts/child_login.py,apps/accounts/child_session.py,apps/progress/rules.py"
+          uv run coverage report --fail-under=100 --include="apps/accounts/limits.py,apps/accounts/login.py,apps/accounts/reauth.py,apps/accounts/child_login.py,apps/accounts/child_session.py,apps/progress/rules.py,apps/accounts/retention.py"
           uv run coverage report --fail-under=0

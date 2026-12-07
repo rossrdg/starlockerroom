@@ -36,6 +36,7 @@ def test_required_variables_are_known() -> None:
         "DJANGO_SECRET_KEY",
         "DJANGO_DEBUG",
         "DJANGO_ALLOWED_HOSTS",
+        "SITE_URL",
         "DB_NAME",
         "DB_USER",
         "DB_PASSWORD",

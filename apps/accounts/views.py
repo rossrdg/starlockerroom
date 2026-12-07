@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import math
 
 from django.conf import settings
@@ -17,10 +18,10 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode, urlsaf
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from apps.accounts import legal, services
+from apps.accounts import activity, child_data, legal, services
 from apps.accounts.forms import ForgotPasswordForm, LoginForm, RegistrationForm
 from apps.accounts.login import Outcome, attempt_login
-from apps.accounts.models import User
+from apps.accounts.models import Child, User
 from apps.accounts.tokens import password_reset_token
 from config import clock
 
@@ -156,14 +157,46 @@ def change_password(request: HttpRequest) -> HttpResponse:
     return render(request, "accounts/change_password.html", {"form": form})
 
 
+def _last_seen(child: Child, today: dt.date) -> str:
+    if child.last_seen_on is None:
+        return _("още не е влизало")
+    if child.last_seen_on == today:
+        return _("днес")
+    if child.last_seen_on == today - dt.timedelta(days=1):
+        return _("вчера")
+    return child.last_seen_on.strftime("%d.%m.%Y")
+
+
 @login_required
 @require_safe
 def dashboard(request: HttpRequest) -> HttpResponse:
-    children = list(request.user.children.all())
+    """How each child is doing (slice 6), and what can be done with the profile.
+
+    The progress comes from the apps registered in apps.accounts.child_data;
+    accounts does not import them.
+    """
+    now = clock.now()
+    today = activity.today(now)
+    sections = child_data.sections()
+    children = [
+        {
+            "child": child,
+            "last_seen": _last_seen(child, today),
+            "summaries": [
+                {"template": section.summary_template, "summary": section.summary(child, now)}
+                for section in sections
+            ],
+        }
+        for child in request.user.children.all()
+    ]
     return render(
         request,
         "accounts/dashboard.html",
-        {"children": children, "can_add": len(children) < settings.MAX_CHILDREN_PER_PARENT},
+        {
+            "children": children,
+            "can_add": len(children) < settings.MAX_CHILDREN_PER_PARENT,
+            "can_delete_account": not (request.user.is_staff or request.user.is_superuser),
+        },
     )
 
 
