@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Акаунтът е изтрит" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Акаунтът е изтрит" %}</h1>
+  <div class="panel">
+    <p>{% translate "Изтрихме акаунта, профилите на децата и целия им напредък. Изпратихме потвърждение на имейла ви." %}</p>
+    <p class="muted">{% translate "Децата са изписани от всички устройства." %}</p>
+  </div>
+{% endblock %}

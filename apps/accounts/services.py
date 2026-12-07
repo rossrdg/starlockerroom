@@ -1,36 +1,48 @@
 """What happens to a parent account and to the children under it.
 
 Parent: register, confirm, reset, change, clean up. Children: create, nickname,
-code, link, sign out everywhere, delete. The logins themselves, with the
+code, link, sign out everywhere, delete. Rights (slice 6): the download of
+everything kept, deleting the account, deleting it after a year of
+inactivity, and the consent proof left behind. The logins themselves, with the
 attempt limit, are in apps.accounts.login and apps.accounts.child_login.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import secrets
+import smtplib
+from dataclasses import dataclass
+from typing import Any
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.mail import EmailMessage
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Max
+from django.db.models.functions import Coalesce, Greatest, TruncDate
 from django.http import HttpRequest
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils.crypto import salted_hmac
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from apps.accounts import limits, nicknames, tokens
+from apps.accounts import activity, child_data, limits, nicknames, retention, tokens
 from apps.accounts.legal import LegalTexts
-from apps.accounts.models import Child, ConsentRecord, User, normalize_email
+from apps.accounts.models import Attempt, Child, ConsentProof, ConsentRecord, User, normalize_email
 from config import clock
+
+logger = logging.getLogger(__name__)
 
 SUBJECTS = {
     "verify": "Потвърдете имейла си - StarLockerRoom",
     "already_registered": "Опит за регистрация с вашия имейл - StarLockerRoom",
     "reset": "Смяна на паролата - StarLockerRoom",
     "password_changed": "Паролата ви беше сменена - StarLockerRoom",
+    "inactivity_warning": "Акаунтът ви ще бъде изтрит поради неактивност - StarLockerRoom",
+    "account_deleted": "Акаунтът ви беше изтрит - StarLockerRoom",
 }
 
 
@@ -141,18 +153,6 @@ def after_password_change(request: HttpRequest, user: User) -> None:
     send_account_email(request, user.email, "password_changed")
 
 
-def cleanup(now: dt.datetime) -> tuple[int, int]:
-    """Deletes unconfirmed accounts past their time and old attempt records."""
-    stale = User.objects.filter(
-        email_verified_at__isnull=True,
-        is_staff=False,
-        date_joined__lt=now - settings.UNVERIFIED_ACCOUNT_MAX_AGE,
-    )
-    accounts = stale.count()
-    stale.delete()  # consent records go with them (on_delete=CASCADE)
-    return accounts, limits.delete_old(now)
-
-
 # --- Children (slice 4b) --------------------------------------------------------
 
 
@@ -240,3 +240,277 @@ def delete_child(child: Child) -> None:
 
 def child_link(request: HttpRequest, child: Child) -> str:
     return request.build_absolute_uri(reverse("accounts:child-enter", args=[child.link_token]))
+
+
+# --- Emails without a request (slice 6) ------------------------------------------
+
+
+def site_url(name: str, *args: object) -> str:
+    """An absolute link from SITE_URL - for emails sent where there is no request."""
+    return f"{settings.SITE_URL}{reverse(name, args=args)}"
+
+
+def send_notice(to: str, template: str, **context: object) -> bool:
+    """An email from `cleanup` or after a deletion. True if it went out.
+
+    Not counted in the hourly limit: that limit is against the public forms
+    being used to flood an inbox, and nobody outside can trigger these. A
+    failure is logged and reported, never raised - the caller decides what a
+    missing email means (an inactivity warning that did not go is sent again
+    the next day, and nothing is deleted meanwhile).
+    """
+    context = {
+        **context,
+        "login_url": site_url("accounts:login"),
+        "data_url": site_url("accounts:data"),
+    }
+    body = render_to_string(f"accounts/email/{template}.txt", context)
+    try:
+        EmailMessage(SUBJECTS[template], body, None, [to]).send()
+    except (smtplib.SMTPException, OSError):
+        logger.exception("Could not send the %s email.", template)
+        return False
+    return True
+
+
+# --- Deleting the account and the proof left behind (slice 6) -------------------
+
+_PROOF_SALT = "starlockerroom.accounts.consent-proof"
+
+
+def proof_key(email: str) -> str:
+    """Keyed hash of an address, as kept in ConsentProof. Derived from SECRET_KEY."""
+    return salted_hmac(
+        _PROOF_SALT, f"email:{normalize_email(email)}", algorithm="sha256"
+    ).hexdigest()
+
+
+def consent_proofs_for(email: str):
+    """The proof left by a deleted account with this address, if any."""
+    return ConsentProof.objects.filter(email_key=proof_key(email)).order_by("account_deleted_at")
+
+
+def delete_account(user: User, reason: str, now: dt.datetime) -> str:
+    """Deletes the parent, the children and everything under them. Returns the address.
+
+    For good: no archive, no soft delete. If the email was confirmed, a
+    minimal proof of each consent stays behind (ConsentProof); the consent of
+    an unconfirmed account never counted, so nothing stays of it.
+    """
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=user.pk)
+        if user.is_verified:
+            key = proof_key(user.email)
+            ConsentProof.objects.bulk_create(
+                ConsentProof(
+                    email_key=key,
+                    kind=consent.kind,
+                    consent_version=consent.consent_version,
+                    consent_sha256=consent.consent_sha256,
+                    policy_version=consent.policy_version,
+                    policy_sha256=consent.policy_sha256,
+                    accepted_at=consent.accepted_at,
+                    email_verified_at=user.email_verified_at,
+                    account_deleted_at=now,
+                    reason=reason,
+                )
+                for consent in user.consents.order_by("kind")
+            )
+        email = user.email
+        user.delete()  # children, their progress and the consents go with it (CASCADE)
+    return email
+
+
+def notify_deleted(email: str, reason: str) -> bool:
+    return send_notice(email, "account_deleted", by_request=reason == ConsentProof.Reason.REQUEST)
+
+
+# --- Inactivity (slice 6) --------------------------------------------------------
+
+
+def _inactive_candidates(today: dt.date):
+    """Accounts that may need a warning or a deletion: one query.
+
+    The rules themselves are in apps.accounts.retention; this only narrows
+    the field to accounts quiet for longer than the year minus the earliest
+    warning, which is what they could act on.
+    """
+    earliest = max(settings.INACTIVITY_WARNINGS_BEFORE)
+    quiet_since = today - (settings.INACTIVE_ACCOUNT_MAX_AGE - earliest)
+    return (
+        User.objects.filter(is_staff=False, is_superuser=False, email_verified_at__isnull=False)
+        .annotate(
+            joined_on=TruncDate("date_joined", tzinfo=clock.TIMEZONE),
+            children_seen=Max("children__last_seen_on"),
+        )
+        .annotate(
+            active_on=Greatest(
+                "joined_on",
+                Coalesce("last_seen_on", "joined_on"),
+                Coalesce("children_seen", "joined_on"),
+            )
+        )
+        .filter(active_on__lte=quiet_since)
+        .order_by("pk")
+    )
+
+
+def _decision(user: User, today: dt.date) -> retention.Decision:
+    active = retention.last_active(user.joined_on, user.last_seen_on, [user.children_seen])
+    return retention.decide(
+        today,
+        active,
+        user.inactivity_warned_on,
+        settings.INACTIVE_ACCOUNT_MAX_AGE,
+        settings.INACTIVITY_WARNINGS_BEFORE,
+    )
+
+
+@dataclass
+class CleanupReport:
+    unverified: int = 0
+    attempts: int = 0
+    warned: int = 0
+    deleted: int = 0
+    #: Warnings that should have gone but did not (the mail failed).
+    failed: int = 0
+    proofs: int = 0
+
+
+def cleanup(now: dt.datetime, *, dry_run: bool = False) -> CleanupReport:
+    """Everything that has outlived its purpose. Meant to run daily.
+
+    With ``dry_run`` it only counts: nothing is sent and nothing is deleted.
+    """
+    report = CleanupReport()
+    stale = User.objects.filter(
+        email_verified_at__isnull=True,
+        is_staff=False,
+        date_joined__lt=now - settings.UNVERIFIED_ACCOUNT_MAX_AGE,
+    )
+    old_attempts = Attempt.objects.filter(created_at__lt=now - settings.ATTEMPT_RECORD_MAX_AGE)
+    old_proofs = ConsentProof.objects.filter(
+        account_deleted_at__lt=now - settings.CONSENT_PROOF_MAX_AGE
+    )
+    report.unverified = stale.count()
+    report.attempts = old_attempts.count()
+    report.proofs = old_proofs.count()
+    if not dry_run:
+        stale.delete()  # consent records go with them (on_delete=CASCADE); no proof
+        limits.delete_old(now)
+        old_proofs.delete()
+
+    today = activity.today(now)
+    for user in _inactive_candidates(today):
+        decision = _decision(user, today)
+        if decision.step is retention.Step.WARN:
+            if dry_run:
+                report.warned += 1
+            elif send_notice(
+                user.email,
+                "inactivity_warning",
+                deletes_on=decision.deletes_on,
+                days=(decision.deletes_on - today).days,
+            ):
+                User.objects.filter(pk=user.pk).update(inactivity_warned_on=today)
+                report.warned += 1
+            else:
+                report.failed += 1
+        elif decision.step is retention.Step.DELETE:
+            report.deleted += 1
+            if not dry_run:
+                email = delete_account(user, ConsentProof.Reason.INACTIVITY, now)
+                notify_deleted(email, ConsentProof.Reason.INACTIVITY)
+    return report
+
+
+# --- The download (slice 6) ------------------------------------------------------
+
+EXPORT_FORMAT = "starlockerroom-export"
+EXPORT_VERSION = 1
+
+#: Fields of the account that stay out of the download, and why. Every field in
+#: docs/data-inventory.md is either in the file or here (tests/test_data_inventory.py).
+NOT_EXPORTED = {
+    "accounts.User.password": (
+        "Пазим само криптографски отпечатък на паролата, не самата парола; "
+        "отпечатъкът не се изнася."
+    ),
+    "accounts.User.is_staff": "Служебен флаг за персонала; за родител винаги „не“.",
+    "accounts.User.is_superuser": "Служебен флаг за персонала; за родител винаги „не“.",
+    "accounts.ConsentRecord.user": "Съгласията са под родителя, чиито са.",
+    "accounts.Child.parent": "Децата са под родителя, чиито са.",
+    "accounts.Child.link_token": (
+        "Линкът за вход съществува, но не се изнася: той е половината от входа на "
+        "детето и файлът не бива да е ключ. Сменя се от таблото."
+    ),
+    "accounts.Child.code_hash": (
+        "Пазим само криптографски отпечатък на кода за вход; отпечатъкът не се изнася."
+    ),
+}
+
+
+def _moment(value: dt.datetime | None) -> str | None:
+    return None if value is None else clock.game_day(value).isoformat(timespec="seconds")
+
+
+def _day(value: dt.date | None) -> str | None:
+    return None if value is None else value.isoformat()
+
+
+def _recent(kind: str, key: str, now: dt.datetime) -> int:
+    return Attempt.objects.filter(
+        kind=kind, key=key, created_at__gt=now - settings.ATTEMPT_RECORD_MAX_AGE
+    ).count()
+
+
+def export_account(user: User, now: dt.datetime) -> dict[str, Any]:
+    """Everything kept about the parent and the children, as plain JSON values."""
+    email_key = limits.email_key(user.email)
+    children = []
+    for child in user.children.all():
+        entry: dict[str, Any] = {
+            "nickname": child.nickname,
+            "created_at": _moment(child.created_at),
+            "last_seen_on": _day(child.last_seen_on),
+            "login_version": child.login_version,
+            "wrong_codes_last_24h": _recent(
+                Attempt.Kind.CHILD_CODE, limits.child_key(child.pk), now
+            ),
+        }
+        for section in child_data.sections():
+            entry[section.name] = dict(section.export(child, now))
+        children.append(entry)
+    not_exported = dict(NOT_EXPORTED)
+    for section in child_data.sections():
+        not_exported.update(section.not_exported)
+    return {
+        "format": EXPORT_FORMAT,
+        "version": EXPORT_VERSION,
+        "generated_at": _moment(now),
+        "parent": {
+            "email": user.email,
+            "email_verified_at": _moment(user.email_verified_at),
+            "is_active": user.is_active,
+            "date_joined": _moment(user.date_joined),
+            "last_login": _moment(user.last_login),
+            "last_seen_on": _day(user.last_seen_on),
+            "inactivity_warned_on": _day(user.inactivity_warned_on),
+            "failed_logins_last_24h": _recent(Attempt.Kind.LOGIN_EMAIL, email_key, now),
+            "account_emails_last_24h": _recent(Attempt.Kind.EMAIL_SENT, email_key, now),
+        },
+        "consents": [
+            {
+                "kind": consent.kind,
+                "consent_version": consent.consent_version,
+                "consent_sha256": consent.consent_sha256,
+                "policy_version": consent.policy_version,
+                "policy_sha256": consent.policy_sha256,
+                "email": consent.email,
+                "accepted_at": _moment(consent.accepted_at),
+            }
+            for consent in user.consents.order_by("kind")
+        ],
+        "children": children,
+        "not_exported": [{"field": name, "why": why} for name, why in sorted(not_exported.items())],
+    }

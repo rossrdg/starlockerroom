@@ -1,0 +1,31 @@
+{% load i18n %}
+<p class="muted">
+  {% blocktranslate with n=summary.level.number %}Ниво {{ n }}{% endblocktranslate %}
+  · {{ summary.level.xp }} XP
+  {% if summary.level.next_at %}
+    · {% blocktranslate with xp=summary.level.to_next %}още {{ xp }} XP до следващото{% endblocktranslate %}
+  {% endif %}
+</p>
+<p class="muted">
+  {% blocktranslate count n=summary.streak %}Стрийк {{ n }} ден{% plural %}Стрийк {{ n }} дни{% endblocktranslate %}
+  ·
+  {% if summary.season_over %}
+    {% blocktranslate with n=summary.season %}Сезон {{ n }} завърши{% endblocktranslate %}
+  {% elif summary.days_started %}
+    {% blocktranslate with n=summary.days_started total=summary.season_days %}Ден {{ n }} от {{ total }}{% endblocktranslate %}
+  {% else %}
+    {% translate "Още не е започнал първия ден" %}
+  {% endif %}
+</p>
+<ul class="card">
+  {% for stat in summary.card %}
+    <li>
+      <span>{{ stat.label }}</span>
+      {% if stat.locked %}
+        <span class="muted">{% translate "Отключва се с клиповете" %}</span>
+      {% else %}
+        <strong>{{ stat.value }}</strong>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>

@@ -24,7 +24,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from apps.accounts import child_login, child_session, reauth, services
+from apps.accounts import activity, child_login, child_session, reauth, services
 from apps.accounts.forms import ChildCodeForm, ConfirmPasswordForm
 from apps.accounts.limits import Outcome
 from apps.accounts.models import Child
@@ -210,6 +210,7 @@ def child_enter(request: HttpRequest, token: str) -> HttpResponse:
         if result.outcome is Outcome.SUCCESS:
             response = redirect(settings.CHILD_HOME_URL)
             child_session.issue(response, child, now)
+            activity.seen(Child, child, activity.today(now))  # the cookie is not read yet
             return response
         if result.outcome is Outcome.LOCKED:
             minutes = math.ceil(result.retry_after.total_seconds() / 60)

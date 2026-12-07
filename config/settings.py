@@ -56,6 +56,18 @@ _FAKE_NOW_RAW = env.optional("FAKE_NOW")
 #: attempt limit, and only as a keyed hash.
 CLIENT_IP_HEADER = env.optional("CLIENT_IP_HEADER")
 
+#: The address of the application as a parent opens it, without a trailing
+#: slash, e.g. https://starlockerroom.example. Links in the emails that
+#: `manage.py cleanup` sends are built from it: a command has no request to take
+#: the address from. `check --deploy` requires https (apps.accounts.checks).
+SITE_URL = env.required("SITE_URL").rstrip("/")
+_SITE_SCHEME, _, _SITE_HOST = SITE_URL.partition("://")
+if _SITE_SCHEME not in {"http", "https"} or not _SITE_HOST or "/" in _SITE_HOST:
+    raise ImproperlyConfigured(
+        "SITE_URL must be a scheme and a host, e.g. https://starlockerroom.example, "
+        f"got {SITE_URL!r}."
+    )
+
 # --------------------------------------------------------------------------
 # Time
 # --------------------------------------------------------------------------
@@ -173,6 +185,21 @@ CHILD_COOKIE_RENEW_AFTER = dt.timedelta(days=1)
 #: the parent's password within this long - the login itself counts.
 REAUTH_MAX_AGE = dt.timedelta(minutes=10)
 
+#: An account in which neither the parent nor any child has been seen for this
+#: long is deleted by `cleanup` - but only after the warnings below (slice 6).
+INACTIVE_ACCOUNT_MAX_AGE = dt.timedelta(days=365)
+
+#: Warnings by email, this long before the deletion. The last (shortest) one
+#: must have gone out at least that long before anything is deleted: if
+#: `cleanup` did not run or the mail did not go, the deletion waits.
+INACTIVITY_WARNINGS_BEFORE = (dt.timedelta(days=30), dt.timedelta(days=7))
+
+#: What is left of the consent after an account is deleted (accounts.ConsentProof:
+#: a keyed hash of the email, versions, dates) is kept this long, then `cleanup`
+#: removes it. 5 years = the general limitation period (ЗЗД, чл. 110); to be
+#: confirmed by a lawyer (decisions.md, slice 6).
+CONSENT_PROOF_MAX_AGE = dt.timedelta(days=5 * 365)
+
 #: Words for the generated nicknames of children.
 NICKNAMES_PATH = BASE_DIR / "data" / "nicknames.toml"
 
@@ -201,6 +228,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.accounts.child_session.ChildMiddleware",
+    "apps.accounts.activity.ActivityMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Изтриване на акаунта" %} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <h1>{% translate "Изтриване на акаунта" %}</h1>
+  <div class="panel">
+    <p>{% translate "Изтрива се всичко, окончателно:" %}</p>
+    <ul>
+      <li>{% translate "имейлът и паролата ви;" %}</li>
+      {% for child in children %}
+        <li>{% blocktranslate with name=child.nickname %}профилът {{ name }} и целият му напредък;{% endblocktranslate %}</li>
+      {% endfor %}
+      <li>{% translate "съгласията ви. Остава само кратък запис, че съгласието е било дадено - без имейла ви в чист вид, за случай на спор (политиката за поверителност казва колко време)." %}</li>
+    </ul>
+    <p class="muted">{% translate "Няма архив и няма връщане. От резервните копия данните изчезват до около 30 дни." %}</p>
+    <p><a href="{% url 'accounts:data' %}">{% translate "Изтеглете данните първо" %}</a></p>
+  </div>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.understood.errors }}
+    <p class="check">
+      {{ form.understood }}
+      <label for="{{ form.understood.id_for_label }}">{{ form.understood.label }}</label>
+    </p>
+    <button type="submit" class="danger">{% translate "Изтрий акаунта завинаги" %}</button>
+  </form>
+  <p class="muted"><a href="{% url 'accounts:dashboard' %}">{% translate "Отказ" %}</a></p>
+{% endblock %}

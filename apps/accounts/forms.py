@@ -16,7 +16,7 @@ PASSWORD_HINT = _(
     "Поне 15 знака. Най-лесно е фраза от няколко думи с интервали, "
     "например „зелена топка на прозореца“."
 )
-CONSENT_REQUIRED = _("Без тази отметка не можем да създадем сметка.")
+CONSENT_REQUIRED = _("Без тази отметка не можем да създадем акаунт.")
 
 
 def _email_field() -> forms.EmailField:
@@ -96,4 +96,13 @@ class ChildCodeForm(forms.Form):
                 "autofocus": True,
             }
         ),
+    )
+
+
+class AccountDeleteForm(forms.Form):
+    """The last step before the account is gone. The password was asked just before."""
+
+    understood = forms.BooleanField(
+        label=_("Разбирам, че това е окончателно и не може да се върне."),
+        error_messages={"required": _("Отметнете, че разбирате - иначе нищо не се трие.")},
     )

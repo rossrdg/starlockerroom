@@ -1,6 +1,7 @@
-"""Every field of the child and of its progress is listed in data-inventory.md.
+"""Every field of the models with personal data is listed in data-inventory.md.
 
-Slice 4b, behaviour 48 (the child); slice 5, behaviour 30 (its progress).
+Slice 4b, behaviour 48 (the child); slice 5, behaviour 30 (its progress);
+slice 6, behaviour 45 (the parent, the consent and the proof left after deletion).
 
 The rule in CLAUDE.md ("a new field with personal data = a row in the
 inventory") was paper only. For the child it is now a test: the section
@@ -12,7 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from apps.accounts.models import Child
+from apps.accounts.models import Child, ConsentProof, ConsentRecord, User
 from apps.progress.models import Action
 
 INVENTORY = Path(__file__).resolve().parent.parent / "docs" / "data-inventory.md"
@@ -34,4 +35,24 @@ def test_every_field_of_the_child_has_a_row_in_the_inventory() -> None:
 def test_every_field_of_the_progress_has_a_row_in_the_inventory() -> None:
     listed = set(re.findall(r"`progress\.Action\.(\w+)`", _section("Прогрес на детето")))
     fields = {field.name for field in Action._meta.concrete_fields} - {"id"}
+    assert listed == fields
+
+
+def test_every_field_of_the_parent_has_a_row_in_the_inventory() -> None:
+    listed = set(re.findall(r"`accounts\.User\.(\w+)`", _section("Родител")))
+    fields = {field.name for field in User._meta.concrete_fields} - {"id"}
+    assert listed == fields
+
+
+def test_every_field_of_the_consent_has_a_row_in_the_inventory() -> None:
+    section = _section("Доказателство за съгласие")
+    listed = set(re.findall(r"`accounts\.ConsentRecord\.(\w+)`", section))
+    fields = {field.name for field in ConsentRecord._meta.concrete_fields} - {"id"}
+    assert listed == fields
+
+
+def test_every_field_of_the_proof_after_deletion_has_a_row_in_the_inventory() -> None:
+    section = _section("След изтриване на акаунта")
+    listed = set(re.findall(r"`accounts\.ConsentProof\.(\w+)`", section))
+    fields = {field.name for field in ConsentProof._meta.concrete_fields} - {"id"}
     assert listed == fields

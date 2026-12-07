@@ -60,6 +60,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField("активна", default=False)
     is_staff = models.BooleanField("персонал", default=False)
     date_joined = models.DateTimeField("регистрирана", default=clock.now)
+    #: Calendar date (Europe/Sofia) of the parent's last request, written at most
+    #: once a day (apps.accounts.activity). With the children's, it decides
+    #: when the account is inactive. A date, not a moment: that is all 12
+    #: months need.
+    last_seen_on = models.DateField("последно влизане", null=True, blank=True)
+    #: Date of the last inactivity warning that went out. It counts only while
+    #: newer than the last activity (apps.accounts.retention).
+    inactivity_warned_on = models.DateField("предупреден за неактивност", null=True, blank=True)
 
     objects: ClassVar[UserManager] = UserManager()
 
@@ -164,6 +172,9 @@ class Child(models.Model):
     code_hash = models.CharField("hash на кода", max_length=128)
     login_version = models.PositiveIntegerField("версия на входа", default=1)
     created_at = models.DateTimeField("създаден", default=clock.now)
+    #: Calendar date (Europe/Sofia) of the child's last request; empty until the
+    #: child first gets in. Written at most once a day (apps.accounts.activity).
+    last_seen_on = models.DateField("последно влизане", null=True, blank=True)
 
     class Meta:
         verbose_name = "дете"
@@ -177,3 +188,37 @@ class Child(models.Model):
 
     def __str__(self) -> str:
         return self.nickname
+
+
+class ConsentProof(models.Model):
+    """What is left of one consent after its account is deleted (slice 6).
+
+    No link to any account and no email in clear: only a keyed hash (HMAC) of
+    the address, so a record can be found when someone gives the address -
+    in a complaint, say - and leads to no one otherwise. Written by
+    services.delete_account for confirmed accounts only (the consent of an
+    unconfirmed one never counted). Removed by `cleanup` after
+    CONSENT_PROOF_MAX_AGE. Why it exists at all: docs/decisions.md, slice 6.
+    """
+
+    class Reason(models.TextChoices):
+        REQUEST = "request", "по желание на родителя"
+        INACTIVITY = "inactivity", "неактивност"
+
+    email_key = models.CharField("ключов hash на имейла", max_length=64, db_index=True)
+    kind = models.CharField("съгласие", max_length=32, choices=ConsentRecord.Kind.choices)
+    consent_version = models.CharField("версия на текста", max_length=32)
+    consent_sha256 = models.CharField("hash на текста", max_length=64)
+    policy_version = models.CharField("версия на политиката", max_length=32)
+    policy_sha256 = models.CharField("hash на политиката", max_length=64)
+    accepted_at = models.DateTimeField("прието")
+    email_verified_at = models.DateTimeField("имейлът е потвърден")
+    account_deleted_at = models.DateTimeField("акаунтът е изтрит")
+    reason = models.CharField("причина", max_length=16, choices=Reason.choices)
+
+    class Meta:
+        verbose_name = "доказателство за съгласие"
+        verbose_name_plural = "доказателства за съгласие"
+
+    def __str__(self) -> str:
+        return f"{self.kind} v{self.consent_version}, изтрит {self.account_deleted_at:%Y-%m-%d}"

@@ -42,12 +42,19 @@ XP, нива, стрийк, карта на играча с шест показ�
     Преграда: gitleaks (`pre-push` и CI).
 12. **Файлове с изрично `encoding="utf-8"`** (Windows е cp1251 по подразбиране).
     Преграда: `tests/test_encoding.py`.
+13. **Изтриване само след предупреждение.** Акаунт се трие за неактивност едва
+    когато последното предупреждение по имейл е изпратено поне 7 дни по-рано.
+    Преграда: `tests/test_account_rights.py` и 100 % покритие на клоновете на
+    `apps/accounts/retention.py` в CI.
+14. **Всяко поле с лични данни е в описа и има решение за изтеглянето** — или е
+    във файла „Данни“, или в списъка „не се изнася“ с причина. Преграда:
+    `tests/test_data_inventory.py`.
 
 ## Карта на кода и посока на зависимостите
 
 ```
 config/      settings, clock, зареждане и валидация на game.toml
-apps/accounts   родител (User), деца, вход, съгласие   — независимо
+apps/accounts   родител (User), деца, вход, съгласие, права и изтриване — независимо
 apps/content    дни, клипове, награди                  — не зависи от нищо
 apps/progress   /play/, XP, нива, стрийк, показатели    — зависи от content и accounts
 apps/locker     аватар, стикери, архиви, игри          — зависи от progress
@@ -57,20 +64,24 @@ scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 
 Бизнес логиката е в `services.py` на съответното приложение. Правилата за
 XP, нива и стрийк са чисти функции в `apps/progress/rules.py` — без база,
-без заявки, часовникът се подава като параметър. `accounts` не импортира
-`progress`: детето се пренасочва към `settings.CHILD_HOME_URL`.
+без заявки, часовникът се подава като параметър. Същото за неактивността —
+`apps/accounts/retention.py`. `accounts` не импортира `progress`: детето се
+пренасочва към `settings.CHILD_HOME_URL`, а таблото, „Данни“ и изтеглянето
+получават прогреса през регистъра `apps/accounts/child_data.py`, в който
+`progress` се записва от `AppConfig.ready()` (`apps/progress/parent.py`).
 
 ## Команди
 
 ```
-python scripts/dev.py setup      # .env, git hooks, база, миграции
+python scripts/dev.py setup      # .env (и липсващите в него), git hooks, база, миграции
 python scripts/dev.py start      # база + сървър
 python scripts/dev.py test       # пълните тестове
 python scripts/dev.py reset-db   # трие и вдига базата наново
 uv run ruff check . && uv run ruff format .
 uv run python scripts/check_images.py   # бюджети и формати в static/
 uv run python scripts/audit.py          # уязвимости в uv.lock
-uv run --env-file .env python manage.py cleanup   # непотвърдени сметки, стари опити
+uv run --env-file .env python manage.py cleanup   # непотвърдени акаунти, стари опити, неактивност
+uv run --env-file .env python manage.py cleanup --dry-run   # само брои, нищо не праща и не трие
 ```
 
 `pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`

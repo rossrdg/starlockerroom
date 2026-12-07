@@ -21,7 +21,7 @@ from apps.content.models import Habit
 from apps.content.services import video_path
 from apps.progress import services
 from apps.progress.forms import DayForm, HabitsForm, QuizForm
-from apps.progress.labels import STAT_LABELS, TECHNICAL_STATS
+from apps.progress.labels import STAT_LABELS
 from apps.progress.rules import Kind, Refusal
 from config import clock
 
@@ -46,15 +46,7 @@ def play(request: HttpRequest) -> HttpResponse:
     if request.child is None:
         return render(request, "accounts/child/signed_out.html")
     progress = services.progress(request.child, clock.now())
-    card = [
-        {
-            "name": name,
-            "label": STAT_LABELS[name],
-            "value": value,
-            "locked": name in TECHNICAL_STATS and not progress.any_video,
-        }
-        for name, value in progress.stats.items()
-    ]
+    card = services.card(progress)
     return render(
         request,
         "progress/play.html",
