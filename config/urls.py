@@ -10,5 +10,6 @@ urlpatterns = [
     # Content preview, for staff only. The child plays at /play/ (apps.progress).
     path("content/", include("apps.content.urls")),
     path("", include("apps.progress.urls")),
+    path("", include("apps.locker.urls")),
     path("", include("apps.accounts.urls")),
 ]

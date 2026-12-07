@@ -1,0 +1,334 @@
+# Наградите в съблекалнята: героите, предметите на аватара и стикерите.
+#
+# Зарежда се с `manage.py load_content` заедно с дните (идемпотентно, валидира,
+# `--check`). Решенията: docs/decisions.md, парче 7. Накратко:
+#
+# - Отключеното не се пази - изчислява се от действията на детето
+#   (apps/locker/rules.py). Затова условие или праг не се пипат по време на
+#   сезон: смяната отнема или дава награди на всички веднага.
+# - Едно условие на награда: days, streak (най-добрият), quiz_correct, habits,
+#   clips, level. Стикерите са от действия, нивото - само за предметите.
+# - id никога не се сменя. Премахнат запис изчезва от съблекалнята; нов запис
+#   получава ново id.
+# - Героят няма условие - всички са отворени от първия ден. Описва се с име,
+#   никога по пол или произход.
+# - art_checked_* пише само `manage.py check_art <id> --by "Име"`, след
+#   docs/art-checklist.md. Нов файл под същото име = непроверена картинка.
+#   Без файл или без проверка детето вижда плочка с името (при DEBUG=false
+#   непроверена картинка не се показва никога).
+#
+# ИМЕНА: всички са чернови от Claude. Смени ги, както искаш - имената не
+# минават проверка като дните (няма факти), но са твои. Без цифри и емотикони.
+
+# --- Герои (4, без условие) -------------------------------------------------
+# Еднаква поза и пропорции: всеки предмет се рисува веднъж и пасва на всички.
+
+[[hero]]
+id = "hero-vihar"
+name = "Вихър"  # ИМЕ: чернова
+art = "avatar/hero-vihar.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[hero]]
+id = "hero-kompas"
+name = "Компас"  # ИМЕ: чернова
+art = "avatar/hero-kompas.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[hero]]
+id = "hero-iskra"
+name = "Искра"  # ИМЕ: чернова
+art = "avatar/hero-iskra.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[hero]]
+id = "hero-skala"
+name = "Скала"  # ИМЕ: чернова
+art = "avatar/hero-skala.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+# --- Предмети (11, по един на ниво от 2 до 12) ------------------------------
+# Перфектно дете без клипове стига ниво 10, с клипове - 12. Нива 13-15 са
+# празни нарочно: остават за сезон 2.
+
+[[item]]
+id = "bg-training"
+slot = "background"
+name = "Тренировъчно игрище"  # ИМЕ: чернова
+unlock = { kind = "level", n = 2 }
+art = "avatar/backgrounds/bg-training.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "kit-green"
+slot = "kit"
+name = "Зелен тренировъчен екип"  # ИМЕ: чернова
+unlock = { kind = "level", n = 3 }
+art = "avatar/kit-green.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "boots-white"
+slot = "boots"
+name = "Бели бутонки"  # ИМЕ: чернова
+unlock = { kind = "level", n = 4 }
+art = "avatar/boots-white.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "accessory-armband"
+slot = "accessory"
+name = "Капитанска лента"  # ИМЕ: чернова
+unlock = { kind = "level", n = 5 }
+art = "avatar/accessory-armband.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "bg-stadium-night"
+slot = "background"
+name = "Стадион вечер"  # ИМЕ: чернова
+unlock = { kind = "level", n = 6 }
+art = "avatar/backgrounds/bg-stadium-night.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "kit-red-white"
+slot = "kit"
+name = "Червено-бял екип"  # ИМЕ: чернова
+unlock = { kind = "level", n = 7 }
+art = "avatar/kit-red-white.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "boots-gold"
+slot = "boots"
+name = "Златни бутонки"  # ИМЕ: чернова
+unlock = { kind = "level", n = 8 }
+art = "avatar/boots-gold.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "accessory-gloves"
+slot = "accessory"
+name = "Вратарски ръкавици"  # ИМЕ: чернова
+unlock = { kind = "level", n = 9 }
+art = "avatar/accessory-gloves.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "kit-champion"
+slot = "kit"
+name = "Екип на шампиона"  # ИМЕ: чернова
+unlock = { kind = "level", n = 10 }
+art = "avatar/kit-champion.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "boots-lightning"
+slot = "boots"
+name = "Бутонки светкавица"  # ИМЕ: чернова
+unlock = { kind = "level", n = 11 }
+art = "avatar/boots-lightning.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[item]]
+id = "bg-final"
+slot = "background"
+name = "Финал под прожекторите"  # ИМЕ: чернова
+unlock = { kind = "level", n = 12 }
+art = "avatar/backgrounds/bg-final.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+# --- Стикери (16, от действия) -----------------------------------------------
+# Първият идва с първата история, вторият - с първия верен отговор. Без клипове,
+# докато няма видеа; като дойдат - нови стикери с нови id.
+
+[[sticker]]
+id = "sticker-first-step"
+name = "Първа стъпка"  # ИМЕ: чернова
+description = "Започна първия си ден."
+unlock = { kind = "days", n = 1 }
+art = "stickers/sticker-first-step.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-warm-up"
+name = "Загрявка"  # ИМЕ: чернова
+description = "Три дни в играта."
+unlock = { kind = "days", n = 3 }
+art = "stickers/sticker-warm-up.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-first-week"
+name = "Първа седмица"  # ИМЕ: чернова
+description = "Седем започнати дни."
+unlock = { kind = "days", n = 7 }
+art = "stickers/sticker-first-week.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-two-weeks"
+name = "Две седмици"  # ИМЕ: чернова
+description = "Четиринадесет започнати дни."
+unlock = { kind = "days", n = 14 }
+art = "stickers/sticker-two-weeks.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-three-weeks"
+name = "Три седмици"  # ИМЕ: чернова
+description = "Двадесет и един започнати дни."
+unlock = { kind = "days", n = 21 }
+art = "stickers/sticker-three-weeks.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-whole-season"
+name = "Цял сезон"  # ИМЕ: чернова
+description = "Всичките дни на сезона."
+unlock = { kind = "days", n = 30 }
+art = "stickers/sticker-whole-season.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-spark"
+name = "Огънче"  # ИМЕ: чернова
+description = "Три дни подред."
+unlock = { kind = "streak", n = 3 }
+art = "stickers/sticker-spark.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-no-pause"
+name = "Седмица без пауза"  # ИМЕ: чернова
+description = "Седем дни подред."
+unlock = { kind = "streak", n = 7 }
+art = "stickers/sticker-no-pause.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-iron-will"
+name = "Желязна воля"  # ИМЕ: чернова
+description = "Четиринадесет дни подред."
+unlock = { kind = "streak", n = 14 }
+art = "stickers/sticker-iron-will.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-unstoppable"
+name = "Неудържим"  # ИМЕ: чернова
+description = "Двадесет и един дни подред."
+unlock = { kind = "streak", n = 21 }
+art = "stickers/sticker-unstoppable.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-first-right"
+name = "Пръв верен отговор"  # ИМЕ: чернова
+description = "Отговори вярно на въпроса на деня."
+unlock = { kind = "quiz_correct", n = 1 }
+art = "stickers/sticker-first-right.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-sharp-mind"
+name = "Умна глава"  # ИМЕ: чернова
+description = "Пет верни отговора."
+unlock = { kind = "quiz_correct", n = 5 }
+art = "stickers/sticker-sharp-mind.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-tactician"
+name = "Тактик"  # ИМЕ: чернова
+description = "Десет верни отговора."
+unlock = { kind = "quiz_correct", n = 10 }
+art = "stickers/sticker-tactician.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-coach-on-the-pitch"
+name = "Треньор на терена"  # ИМЕ: чернова
+description = "Двадесет верни отговора."
+unlock = { kind = "quiz_correct", n = 20 }
+art = "stickers/sticker-coach-on-the-pitch.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-good-habit"
+name = "Добър навик"  # ИМЕ: чернова
+description = "Пет дни с отчетени навици."
+unlock = { kind = "habits", n = 5 }
+art = "stickers/sticker-good-habit.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[sticker]]
+id = "sticker-pro-routine"
+name = "Режим на професионалист"  # ИМЕ: чернова
+description = "Петнадесет дни с отчетени навици."
+unlock = { kind = "habits", n = 15 }
+art = "stickers/sticker-pro-routine.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""

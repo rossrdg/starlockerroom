@@ -1,7 +1,8 @@
 """Every field of the models with personal data is listed in data-inventory.md.
 
 Slice 4b, behaviour 48 (the child); slice 5, behaviour 30 (its progress);
-slice 6, behaviour 45 (the parent, the consent and the proof left after deletion).
+slice 6, behaviour 45 (the parent, the consent and the proof left after deletion);
+slice 7, behaviour 43 (the locker).
 
 The rule in CLAUDE.md ("a new field with personal data = a row in the
 inventory") was paper only. For the child it is now a test: the section
@@ -14,6 +15,7 @@ import re
 from pathlib import Path
 
 from apps.accounts.models import Child, ConsentProof, ConsentRecord, User
+from apps.locker.models import Locker
 from apps.progress.models import Action
 
 INVENTORY = Path(__file__).resolve().parent.parent / "docs" / "data-inventory.md"
@@ -55,4 +57,10 @@ def test_every_field_of_the_proof_after_deletion_has_a_row_in_the_inventory() ->
     section = _section("След изтриване на акаунта")
     listed = set(re.findall(r"`accounts\.ConsentProof\.(\w+)`", section))
     fields = {field.name for field in ConsentProof._meta.concrete_fields} - {"id"}
+    assert listed == fields
+
+
+def test_every_field_of_the_locker_has_a_row_in_the_inventory() -> None:
+    listed = set(re.findall(r"`locker\.Locker\.(\w+)`", _section("Съблекалня")))
+    fields = {field.name for field in Locker._meta.concrete_fields} - {"id"}
     assert listed == fields

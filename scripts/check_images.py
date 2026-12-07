@@ -34,7 +34,6 @@ CATEGORIES = {
     for c in (
         Category("avatar", frozenset({".webp"}), 80 * KB, "WEBP"),
         Category("stickers", frozenset({".webp"}), 40 * KB, "WEBP"),
-        Category("items", frozenset({".webp"}), 25 * KB, "WEBP"),
         Category("img", frozenset({".webp"}), 150 * KB, "WEBP"),
         Category("pwa", frozenset({".png"}), 50 * KB, "PNG"),
         Category("icons", frozenset({".svg"}), 4 * KB, None),
@@ -42,6 +41,14 @@ CATEGORIES = {
     )
 }
 TOTAL_MAX_BYTES = 8 * KB * KB
+
+# Exact sizes in pixels (decisions.md, slice 7). Every avatar layer - hero, kit,
+# boots, accessory and background - is drawn on one canvas, in its place, so the
+# layers stack without any positioning. A background fills the canvas and is the
+# one layer without transparency; it lives in avatar/backgrounds/.
+LAYER_SIZE = (768, 1024)
+STICKER_SIZE = (512, 512)
+BACKGROUNDS = "avatar/backgrounds/"
 
 # Anything that is a picture or a font, wherever it sits. CSS and JS are not here:
 # they count towards the total, but have no folder rules.
@@ -67,6 +74,10 @@ SVG_FORBIDDEN = (
     ),
     (re.compile(r"url\(\s*[\"']?(?!#)", re.IGNORECASE), "съдържа външна връзка (url(...))"),
 )
+
+
+def size_of(pixels: tuple[int, int]) -> str:
+    return f"{pixels[0]}x{pixels[1]}"
 
 
 def human(size: int) -> str:
@@ -106,7 +117,6 @@ def check_static(static: Path) -> list[str]:
     if not static.is_dir():
         return []
     problems: list[str] = []
-    avatar_layers: dict[str, tuple[int, int]] = {}
     total = 0
 
     for path in files_under(static):
@@ -142,13 +152,16 @@ def check_static(static: Path) -> list[str]:
             found, pixels, alpha = check_raster(path, rel, category.pillow_format)
             problems.extend(found)
             if folder == "avatar" and pixels is not None:
-                if not alpha:
+                if pixels != LAYER_SIZE:
+                    problems.append(
+                        f"{rel}: слой на аватара е {size_of(pixels)}, трябва {size_of(LAYER_SIZE)}."
+                    )
+                if not alpha and not rel.startswith(BACKGROUNDS):
                     problems.append(f"{rel}: слой на аватара без прозрачност.")
-                avatar_layers[rel] = pixels
-
-    if len(set(avatar_layers.values())) > 1:
-        listing = ", ".join(f"{rel} {w}x{h}" for rel, (w, h) in sorted(avatar_layers.items()))
-        problems.append(f"Слоевете на аватара са с различен размер: {listing}.")
+            if folder == "stickers" and pixels is not None and pixels != STICKER_SIZE:
+                problems.append(
+                    f"{rel}: стикерът е {size_of(pixels)}, трябва {size_of(STICKER_SIZE)}."
+                )
 
     if total > TOTAL_MAX_BYTES:
         problems.append(f"static/ е общо {human(total)}, лимитът е {human(TOTAL_MAX_BYTES)}.")

@@ -35,6 +35,8 @@ class Section:
     export_template: str
     #: "app.Model.field" -> why it is not in the download.
     not_exported: Mapping[str, str] = field(default_factory=dict)
+    #: Order on the dashboard and the data page, smaller first; ties by name.
+    position: int = 100
 
 
 _sections: dict[str, Section] = {}
@@ -46,4 +48,4 @@ def register(section: Section) -> None:
 
 
 def sections() -> list[Section]:
-    return [_sections[name] for name in sorted(_sections)]
+    return sorted(_sections.values(), key=lambda section: (section.position, section.name))

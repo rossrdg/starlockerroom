@@ -147,7 +147,7 @@ def played(child, clock) -> Child:
 
 
 def test_progress_is_registered_and_accounts_never_imports_it() -> None:
-    assert [section.name for section in child_data.sections()] == ["progress"]
+    assert [section.name for section in child_data.sections()] == ["progress", "locker"]
     offenders = []
     for path in sorted((ROOT / "apps" / "accounts").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -168,6 +168,7 @@ def test_the_pages_work_with_an_empty_registry(client, parent, child, monkeypatc
     assert client.get(reverse("accounts:data")).status_code == 200
     exported = json.loads(client.get(reverse("accounts:data-download")).content)
     assert "progress" not in exported["children"][0]
+    assert "locker" not in exported["children"][0]
     assert exported["children"][0]["nickname"] == child.nickname
 
 
@@ -799,10 +800,10 @@ def test_the_word_is_account_everywhere() -> None:
     assert offenders == []
 
 
-def test_the_policy_is_version_2_and_says_what_stays_after_deletion() -> None:
+def test_the_policy_is_version_3_and_says_what_stays_after_deletion() -> None:
     from apps.accounts import legal
 
     texts = legal.load(settings.LEGAL_DIR)
-    assert texts.policy.version == "2"
+    assert texts.policy.version == "3"  # slice 7: the locker
     assert "Какво остава след изтриване" in texts.policy.body
     assert "30 и 7 дни" in texts.policy.body

@@ -8,8 +8,9 @@
 
 Геймифицирано web приложение (PWA, BG/EN) за деца 10–14 г.: дневен ритуал от три
 фази — сутрин история, следобед 15-секунден клип, вечер един въпрос и навици.
-XP, нива, стрийк, карта на играча с шест показателя, съблекалня с аватар,
-стикери и малки игри. MVP = 30 дни съдържание, пилот в една академия.
+XP, нива, стрийк, карта на играча с шест показателя, съблекалня с герой,
+аватар и стикери (малките игри — отделно парче, след пилота). MVP = 30 дни
+съдържание, пилот в една академия.
 
 ## Твърди правила (поуки от прототипа, всяка с автоматична преграда)
 
@@ -17,7 +18,9 @@ XP, нива, стрийк, карта на играча с шест показ�
    направено, никога точки. Правилата са чисти функции в
    `apps/progress/rules.py`. Преграда: `tests/test_progress_cycle.py`,
    `tests/test_progress_simulation.py` и 100 % покритие на клоновете на
-   `rules.py` в CI.
+   `rules.py` в CI. Същото за съблекалнята: отключеното се изчислява от
+   историята в `apps/locker/rules.py` (100 % клонове), никога не се пази и
+   никога не идва от клиента.
 2. **Един модел на показателите навсякъде** — шестте имена са в `data/game.toml`
    и никъде другаде. Преграда: `tests/test_game_toml.py`.
 3. **Конфигурация само през environment.** Липсваща задължителна променлива
@@ -55,10 +58,10 @@ XP, нива, стрийк, карта на играча с шест показ�
 ```
 config/      settings, clock, зареждане и валидация на game.toml
 apps/accounts   родител (User), деца, вход, съгласие, права и изтриване — независимо
-apps/content    дни, клипове, награди                  — не зависи от нищо
+apps/content    дни, клипове, каталогът на наградите   — не зависи от нищо
 apps/progress   /play/, XP, нива, стрийк, показатели    — зависи от content и accounts
-apps/locker     аватар, стикери, архиви, игри          — зависи от progress
-data/        game.toml, content/days, content/clips, legal, nicknames.toml
+apps/locker     /play/locker/: герой, аватар, стикери  — зависи от progress
+data/        game.toml, rewards.toml, content/days, content/clips, legal, nicknames.toml
 scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 ```
 
@@ -69,6 +72,9 @@ XP, нива и стрийк са чисти функции в `apps/progress/ru
 пренасочва към `settings.CHILD_HOME_URL`, а таблото, „Данни“ и изтеглянето
 получават прогреса през регистъра `apps/accounts/child_data.py`, в който
 `progress` се записва от `AppConfig.ready()` (`apps/progress/parent.py`).
+По същия начин `progress` не импортира `locker`: новините след действие и
+редът под картата на `/play/` идват през `apps/progress/extensions.py`, а
+`locker` се записва и там, и в `child_data` (`apps/locker/apps.py`).
 
 ## Команди
 
@@ -82,6 +88,7 @@ uv run python scripts/check_images.py   # бюджети и формати в st
 uv run python scripts/audit.py          # уязвимости в uv.lock
 uv run --env-file .env python manage.py cleanup   # непотвърдени акаунти, стари опити, неактивност
 uv run --env-file .env python manage.py cleanup --dry-run   # само брои, нищо не праща и не трие
+uv run --env-file .env python manage.py load_content --check   # дни, клипове и rewards.toml
 ```
 
 `pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`
@@ -100,13 +107,20 @@ uv run --env-file .env python manage.py cleanup --dry-run   # само брои,
   в същото парче.
 - Ново поле с лични данни (родител, дете, логове) = ред в
   `docs/data-inventory.md` в същото парче, с причина и срок. За `Child` това
-  проверява `tests/test_data_inventory.py`.
+  проверява `tests/test_data_inventory.py` (`Child`, `Action`, `Locker`, родителят
+  и съгласието).
 
 ## Забранено
 
 - Да маркираш съдържание като проверено. `reviewed_by`, `reviewed_on` и
   `reviewed_hash` се попълват само от `manage.py verify_content`, пуснат от
   собственика. Ти не ги пишеш на ръка никъде.
+- Да маркираш картинка като проверена. `art_checked_by`, `art_checked_on` и
+  `art_hash` в `data/rewards.toml` се попълват само от `manage.py check_art`,
+  пуснат от собственика след `docs/art-checklist.md`. И двете команди са
+  забранени за теб в `.claude/settings.json`; тест пази, че кодът не ги вика.
+- Да слагаш заместители (временни картинки) в `static/`. Без картинка
+  интерфейсът показва плочка с името.
 - Да измисляш факти в историите, въпросите и съветите. Съмнителен факт се
   отбелязва за собственика, не се „поправя“ по памет.
 - Да четеш `.env` или друга тайна.
@@ -124,7 +138,8 @@ uv run --env-file .env python manage.py cleanup --dry-run   # само брои,
 ## Извън обхвата на MVP
 
 Плащания, социални функции, класации, качване от деца, офлайн service worker,
-AI анализ на видео, отборен и треньорски изглед, повече от един герой.
+AI анализ на видео, отборен и треньорски изглед, малките игри (отделно
+парче). Героите са четири, всички отворени от първия ден (парче 7).
 
 ## Определение за готово
 

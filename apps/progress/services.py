@@ -19,7 +19,7 @@ from django.db import IntegrityError, transaction
 from apps.accounts.models import Child
 from apps.content.models import Clip, Day
 from apps.content.services import video_is_available
-from apps.progress import rules
+from apps.progress import extensions, rules
 from apps.progress.labels import STAT_LABELS, TECHNICAL_STATS
 from apps.progress.models import Action
 from apps.progress.rules import Kind, Record, Refusal
@@ -186,6 +186,8 @@ class Award:
     streak: int | None = None
     bonus: int = 0
     rows: list[Action] = field(default_factory=list)
+    #: What became new elsewhere because of this action - the locker (slice 7).
+    news: list[str] = field(default_factory=list)
 
 
 class UnknownOption(ValueError):
@@ -267,4 +269,16 @@ def act(
         if rules.level(after, thresholds).number > rules.level(before, thresholds).number:
             award.level_up = rules.level(after, thresholds).number
         award.rows = rows
+        written = [
+            Record(
+                kind=Kind(row.kind),
+                on_date=row.on_date,
+                day_number=row.day_number,
+                xp=row.xp,
+                correct=row.correct,
+                stat=row.stat or None,
+            )
+            for row in rows
+        ]
+        award.news = extensions.news(records, [*records, *written], on, available)
         return award

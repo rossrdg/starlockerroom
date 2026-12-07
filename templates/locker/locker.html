@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Съблекалня" %} · StarLockerRoom{% endblock %}
+
+{% block content %}
+  <p><a href="{% url 'progress:play' %}">{% translate "Към деня" %}</a></p>
+  <h1>{% translate "Съблекалня" %}</h1>
+
+  <section class="panel">
+    {% include "locker/avatar.html" with layers=avatar %}
+  </section>
+
+  <section class="panel">
+    <h2>{% translate "Герой" %}</h2>
+    <form method="post" action="{% url 'locker:hero' %}">
+      {% csrf_token %}
+      <ul class="choices">
+        {% for entry in heroes %}
+          <li>
+            <label class="check">
+              <input type="radio" name="hero" value="{{ entry.hero.content_id }}"{% if entry.hero == hero %} checked{% endif %} required>
+              {% if entry.picture.url %}<img class="thumb" src="{{ entry.picture.url }}" alt="" loading="lazy" width="768" height="1024">{% endif %}
+              <span>{{ entry.hero.name }}</span>
+            </label>
+          </li>
+        {% endfor %}
+      </ul>
+      <button type="submit">{% translate "Запази героя" %}</button>
+    </form>
+  </section>
+
+  {% for slot in slots %}
+    <section class="panel">
+      <h2>{{ slot.label }}</h2>
+      <form method="post" action="{% url 'locker:wear' %}">
+        {% csrf_token %}
+        <input type="hidden" name="slot" value="{{ slot.slot }}">
+        <ul class="choices">
+          <li>
+            <label class="check">
+              <input type="radio" name="item" value=""{% if slot.empty %} checked{% endif %}>
+              <span>{% translate "Нищо" %}</span>
+            </label>
+          </li>
+          {% for option in slot.options %}
+            <li{% if not option.unlocked %} class="locked"{% endif %}>
+              <label class="check">
+                <input type="radio" name="item" value="{{ option.item.content_id }}"{% if option.worn %} checked{% endif %}{% if not option.unlocked %} disabled{% endif %}>
+                {% if option.unlocked %}{% include "locker/avatar.html" with layers=option.preview small=True %}{% endif %}
+                <span>{{ option.item.name }}{% if not option.unlocked %} <span class="muted">· {% translate "заключено" %} · {{ option.condition }}</span>{% endif %}</span>
+              </label>
+            </li>
+          {% endfor %}
+        </ul>
+        <button type="submit">{% translate "Запази" %}</button>
+      </form>
+    </section>
+  {% endfor %}
+
+  <section class="panel">
+    <h2>{% blocktranslate with n=stickers total=stickers_total %}Албум · {{ n }} от {{ total }}{% endblocktranslate %}</h2>
+    <ul class="album">
+      {% for entry in album %}
+        <li class="{% if entry.unlocked %}open{% else %}locked{% endif %}">
+          {% if entry.unlocked and entry.picture.url %}
+            <img src="{{ entry.picture.url }}" alt="" loading="lazy" width="512" height="512">
+            {% if entry.picture.unchecked %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}
+          {% else %}
+            <span class="tile">{{ entry.sticker.name }}</span>
+          {% endif %}
+          <strong>{{ entry.sticker.name }}</strong>
+          {% if entry.unlocked %}
+            <span class="muted">{{ entry.sticker.description }}</span>
+          {% else %}
+            <span class="muted">{{ entry.condition }}</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

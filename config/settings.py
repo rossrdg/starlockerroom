@@ -118,6 +118,8 @@ CONTENT_DIR = BASE_DIR / "data" / "content"
 CONTENT_DAYS_DIR = CONTENT_DIR / "days"
 CONTENT_CLIPS_DIR = CONTENT_DIR / "clips"
 REWARDS_PATH = BASE_DIR / "data" / "rewards.toml"
+#: Where the pictures of the rewards are (the same folder as STATICFILES_DIRS).
+ART_DIR = BASE_DIR / "static"
 
 #: Unverified content never reaches a child in production. With DEBUG on it is
 #: loaded and shown, so that it can be reviewed.
