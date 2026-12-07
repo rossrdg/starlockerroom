@@ -1,0 +1,7 @@
+{% load i18n %}
+<p class="muted">
+  {% translate "Съблекалня" %}:
+  {% if summary.hero %}{% blocktranslate with name=summary.hero.name %}герой „{{ name }}“{% endblocktranslate %}{% else %}{% translate "герой не е избран" %}{% endif %}
+  · {% blocktranslate with n=summary.stickers total=summary.stickers_total %}стикери {{ n }} от {{ total }}{% endblocktranslate %}
+  · {% blocktranslate with n=summary.items total=summary.items_total %}предмети {{ n }} от {{ total }}{% endblocktranslate %}
+</p>

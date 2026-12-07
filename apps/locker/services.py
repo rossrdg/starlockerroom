@@ -1,0 +1,263 @@
+"""The locker against the database: the catalogue, the child's choices, what to show.
+
+What is unlocked comes from apps.locker.rules over the child's history from
+apps.progress - never from the client and never from a stored list. A choice
+is saved only if the item exists, sits in that slot and is unlocked right now.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
+
+from django.conf import settings
+from django.templatetags.static import static
+from django.utils.translation import gettext as _
+
+from apps.accounts.models import Child
+from apps.content.models import Hero, Reward
+from apps.locker import rules
+from apps.locker.models import Locker
+from apps.locker.rules import Condition, Tally, Unlock
+from apps.progress import services as progress
+from apps.progress.rules import Record
+
+SLOTS = tuple(Reward.SLOTS)
+
+
+def unlock_of(reward: Reward) -> Unlock:
+    return Unlock(Condition(reward.unlock_kind), reward.unlock_n)
+
+
+def catalogue() -> list[Reward]:
+    return list(Reward.objects.order_by("kind", "position"))
+
+
+def _pairs(rewards: Sequence[Reward]) -> list[tuple[str, Unlock]]:
+    return [(reward.content_id, unlock_of(reward)) for reward in rewards]
+
+
+def tally_of(records: Sequence[Record], on: dt.date, available: Mapping[int, dt.date]) -> Tally:
+    game = settings.GAME
+    return rules.tally(
+        records,
+        on,
+        available,
+        game["season"]["days"],
+        game["streak"]["missed_days_allowed"],
+        game["levels"]["xp_thresholds"],
+    )
+
+
+def tally_for(child: Child, now: dt.datetime) -> Tally:
+    return tally_of(progress.history(child), progress.game_date(now), progress.available_from())
+
+
+# --- News after an action (registered with apps.progress.extensions) --------------
+
+
+def phrase(reward: Reward) -> str:
+    if reward.kind == Reward.STICKER:
+        return _("стикер „%(name)s“") % {"name": reward.name}
+    return _("предмет „%(name)s“") % {"name": reward.name}
+
+
+def news(
+    before: Sequence[Record],
+    after: Sequence[Record],
+    on: dt.date,
+    available: Mapping[int, dt.date],
+) -> list[str]:
+    rewards = catalogue()
+    new = set(
+        rules.newly_unlocked(
+            _pairs(rewards), tally_of(before, on, available), tally_of(after, on, available)
+        )
+    )
+    return [phrase(reward) for reward in rewards if reward.content_id in new]
+
+
+# --- Pictures ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Picture:
+    name: str
+    #: None: a tile with the name instead of a picture.
+    url: str | None
+    #: Shown while not checked - only ever with DEBUG on.
+    unchecked: bool = False
+
+
+def picture(entry: Hero | Reward) -> Picture:
+    """The picture of a hero or a reward, if it may be shown.
+
+    No file: a tile. A file not checked (or changed since the check): a tile in
+    production, the picture with a note when unverified content is served.
+    """
+    if not entry.art_present:
+        return Picture(entry.name, None)
+    if entry.art_is_checked:
+        return Picture(entry.name, static(entry.art))
+    if settings.SERVE_UNVERIFIED_CONTENT:
+        return Picture(entry.name, static(entry.art), unchecked=True)
+    return Picture(entry.name, None)
+
+
+# --- The child's choices ----------------------------------------------------------
+
+
+class Outcome(StrEnum):
+    SAVED = "saved"
+    LOCKED = "locked"  # a real item of that slot, not unlocked yet
+    INVALID = "invalid"  # unknown id, wrong slot, unknown slot: a forged form
+
+
+def _save(child: Child, field: str, value: str) -> None:
+    locker, _created = Locker.objects.get_or_create(child=child)
+    Locker.objects.filter(pk=locker.pk).update(**{field: value})
+
+
+def choose_hero(child: Child, hero_id: str) -> Outcome:
+    if not Hero.objects.filter(content_id=hero_id).exists():
+        return Outcome.INVALID
+    _save(child, "hero", hero_id)
+    return Outcome.SAVED
+
+
+def wear(child: Child, slot: str, item_id: str, now: dt.datetime) -> Outcome:
+    """Put an item into a slot; an empty ``item_id`` empties the slot."""
+    if slot not in SLOTS:
+        return Outcome.INVALID
+    if item_id == "":
+        _save(child, slot, "")
+        return Outcome.SAVED
+    item = Reward.objects.filter(content_id=item_id, kind=Reward.ITEM, slot=slot).first()
+    if item is None:
+        return Outcome.INVALID
+    if not rules.is_unlocked(unlock_of(item), tally_for(child, now)):
+        return Outcome.LOCKED
+    _save(child, slot, item_id)
+    return Outcome.SAVED
+
+
+# --- What the pages show ----------------------------------------------------------
+
+
+def condition_text(unlock: Unlock, counts: Tally | None = None) -> str:
+    label = Reward.UNLOCKS[unlock.condition.value]
+    if counts is None:
+        return f"{label}: {unlock.n}"
+    return _("%(label)s: %(have)s от %(n)s") % {
+        "label": label,
+        "have": rules.towards(unlock, counts),
+        "n": unlock.n,
+    }
+
+
+@dataclass(frozen=True)
+class Standing:
+    """The locker of one child, as both the child's and the parent's pages need it."""
+
+    counts: Tally
+    rewards: list[Reward]
+    unlocked: set[str]
+    heroes: list[Hero]
+    hero: Hero | None
+    #: slot -> the item worn there, if it still exists and is still unlocked.
+    worn: dict[str, Reward]
+
+    def of_kind(self, kind: str) -> list[Reward]:
+        return [reward for reward in self.rewards if reward.kind == kind]
+
+    def count(self, kind: str) -> tuple[int, int]:
+        everything = self.of_kind(kind)
+        return sum(1 for r in everything if r.content_id in self.unlocked), len(everything)
+
+
+def standing(child: Child, now: dt.datetime) -> Standing:
+    counts = tally_for(child, now)
+    rewards = catalogue()
+    unlocked = set(rules.unlocked(_pairs(rewards), counts))
+    heroes = list(Hero.objects.order_by("position"))
+    choice = Locker.objects.filter(child=child).first()
+    hero = None
+    worn: dict[str, Reward] = {}
+    if choice is not None:
+        hero = next((h for h in heroes if h.content_id == choice.hero), None)
+        by_id = {reward.content_id: reward for reward in rewards}
+        for slot in SLOTS:
+            item = by_id.get(getattr(choice, slot))
+            if item is not None and item.slot == slot and item.content_id in unlocked:
+                worn[slot] = item
+    return Standing(counts, rewards, unlocked, heroes, hero, worn)
+
+
+def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
+    """The avatar bottom to top: background, hero, kit, boots, accessory."""
+    stack: list[Picture] = []
+    if "background" in worn:
+        stack.append(picture(worn["background"]))
+    if hero is not None:
+        stack.append(picture(hero))
+    stack.extend(picture(worn[slot]) for slot in SLOTS if slot != "background" and slot in worn)
+    return stack
+
+
+def play_context(child: Child, now: dt.datetime) -> dict[str, Any]:
+    """The line under the card on /play/."""
+    state = standing(child, now)
+    have, total = state.count(Reward.STICKER)
+    return {
+        "hero": state.hero,
+        "layers": layers(state.hero, state.worn),
+        "stickers": have,
+        "stickers_total": total,
+    }
+
+
+def page(child: Child, now: dt.datetime) -> dict[str, Any]:
+    """Everything /play/locker/ shows."""
+    state = standing(child, now)
+    slots = []
+    for slot, label in Reward.SLOTS.items():
+        options = []
+        for item in state.of_kind(Reward.ITEM):
+            if item.slot != slot:
+                continue
+            is_open = item.content_id in state.unlocked
+            options.append(
+                {
+                    "item": item,
+                    "unlocked": is_open,
+                    "worn": state.worn.get(slot) == item,
+                    "preview": layers(state.hero, {slot: item}),
+                    "picture": picture(item),
+                    "condition": condition_text(unlock_of(item)),
+                }
+            )
+        slots.append(
+            {"slot": slot, "label": label, "options": options, "empty": slot not in state.worn}
+        )
+    album = [
+        {
+            "sticker": sticker,
+            "unlocked": sticker.content_id in state.unlocked,
+            "picture": picture(sticker),
+            "condition": condition_text(unlock_of(sticker), state.counts),
+        }
+        for sticker in state.of_kind(Reward.STICKER)
+    ]
+    have, total = state.count(Reward.STICKER)
+    return {
+        "heroes": [{"hero": hero, "picture": picture(hero)} for hero in state.heroes],
+        "hero": state.hero,
+        "avatar": layers(state.hero, state.worn),
+        "slots": slots,
+        "album": album,
+        "stickers": have,
+        "stickers_total": total,
+    }

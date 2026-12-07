@@ -17,7 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import random
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pytest
 from django.conf import settings
@@ -55,6 +55,10 @@ class Season:
     reached: dict[int, int]
     stats: dict[str, int]
     streak_max: int
+    #: Everything the child did, for the locker's balance (test_locker_balance.py).
+    history: list[Record] = field(default_factory=list)
+    #: Calendar date on which each day of content was started.
+    started_on: dict[int, dt.date] = field(default_factory=dict)
 
 
 def play_season(profile: Profile, seed: int, game: dict) -> Season:
@@ -64,6 +68,7 @@ def play_season(profile: Profile, seed: int, game: dict) -> Season:
     thresholds = game["levels"]["xp_thresholds"]
     history: list[Record] = []
     reached: dict[int, int] = {1: 0}
+    started_on: dict[int, dt.date] = {}
     streak_max = 0
     on = START
 
@@ -82,6 +87,7 @@ def play_season(profile: Profile, seed: int, game: dict) -> Season:
             number = state.day_number
             before = rules.level(rules.total_xp(history), thresholds).number
             add(Kind.STORY, number)
+            started_on[number] = on
             count = rules.streak(
                 history, on, available, season_days, game["streak"]["missed_days_allowed"]
             )
@@ -113,6 +119,8 @@ def play_season(profile: Profile, seed: int, game: dict) -> Season:
             stats["points_per_action"],
         ),
         streak_max=streak_max,
+        history=history,
+        started_on=started_on,
     )
 
 

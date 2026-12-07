@@ -10,7 +10,9 @@
       "Bash(git push *)",
       "Bash(git push)",
       "Bash(git remote *)",
-      "Bash(gh *)"
+      "Bash(gh *)",
+      "Bash(*verify_content*)",
+      "Bash(*check_art*)"
     ],
     "ask": [
       "Bash(git commit *)",

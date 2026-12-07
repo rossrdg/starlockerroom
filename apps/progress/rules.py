@@ -245,6 +245,39 @@ def stats(
 # --- The streak ------------------------------------------------------------------
 
 
+def _streak_counts(
+    history: Sequence[Record],
+    on: dt.date,
+    available_from: Mapping[int, dt.date],
+    season_days: int,
+    missed_allowed: int,
+) -> list[int]:
+    """The streak at the end of each calendar day from the first start to ``on``.
+
+    One walk over the dates for both :func:`streak` (the last value) and
+    :func:`best_streak` (the largest), so that there is a single reading of
+    what a missed day is.
+    """
+    starts = _starts(history)
+    counts: list[int] = []
+    count = 0
+    missed = 0
+    last_started = 0
+    day = min(starts, default=on + dt.timedelta(days=1))
+    while day <= on:
+        if day in starts:
+            count += 1
+            missed = 0
+            last_started = starts[day]
+        elif day < on and _could_start(last_started + 1, day, available_from, season_days):
+            missed += 1
+            if missed > missed_allowed:
+                count = 0
+        counts.append(count)
+        day += dt.timedelta(days=1)
+    return counts
+
+
 def streak(
     history: Sequence[Record],
     on: dt.date,
@@ -259,24 +292,23 @@ def streak(
     on that date. Up to ``missed_allowed`` missed days in a row neither count
     nor break; one more and the streak is zero.
     """
-    starts = _starts(history)
-    if not starts:
-        return 0
-    count = 0
-    missed = 0
-    last_started = 0
-    day = min(starts)
-    while day <= on:
-        if day in starts:
-            count += 1
-            missed = 0
-            last_started = starts[day]
-        elif day < on and _could_start(last_started + 1, day, available_from, season_days):
-            missed += 1
-            if missed > missed_allowed:
-                count = 0
-        day += dt.timedelta(days=1)
-    return count
+    counts = _streak_counts(history, on, available_from, season_days, missed_allowed)
+    return counts[-1] if counts else 0
+
+
+def best_streak(
+    history: Sequence[Record],
+    on: dt.date,
+    available_from: Mapping[int, dt.date],
+    season_days: int,
+    missed_allowed: int,
+) -> int:
+    """The longest streak the child ever had up to ``on`` - it never goes down.
+
+    The rewards of the locker (slice 7) use this one: a sticker for a streak of
+    7 stays after the streak breaks.
+    """
+    return max(_streak_counts(history, on, available_from, season_days, missed_allowed), default=0)
 
 
 def _could_start(

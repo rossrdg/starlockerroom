@@ -7,14 +7,15 @@ through leaves the previous content untouched.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from django.conf import settings
 from django.db import transaction
 
 from apps.content.loading import ContentError, ParsedContent, read_content
-from apps.content.models import Clip, Day, Habit, QuizOption
+from apps.content.models import Clip, Day, Habit, Hero, QuizOption, Reward
+from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, warnings_for
 
 
 @dataclass
@@ -23,6 +24,10 @@ class LoadReport:
     clips: int = 0
     habits: int = 0
     missing_videos: list[str] = None  # type: ignore[assignment]
+    heroes: int = 0
+    items: int = 0
+    stickers: int = 0
+    rewards: RewardWarnings = field(default_factory=RewardWarnings)
 
     def __post_init__(self) -> None:
         if self.missing_videos is None:
@@ -59,11 +64,75 @@ def _check_immutable_ids(parsed: ParsedContent) -> None:
         raise ContentError(problems)
 
 
+def _read_all(
+    content_dir: Path | None, rewards_path: Path | None
+) -> tuple[ParsedContent, ParsedRewards]:
+    """Both sources, every problem of both at once - one broken file loads nothing."""
+    problems: list[str] = []
+    parsed = ParsedContent()
+    catalogue = ParsedRewards()
+    try:
+        parsed = read_content(Path(content_dir or settings.CONTENT_DIR))
+    except ContentError as error:
+        problems += error.problems
+    try:
+        catalogue = read_rewards(Path(rewards_path or settings.REWARDS_PATH), settings.GAME)
+    except ContentError as error:
+        problems += error.problems
+    if problems:
+        raise ContentError(problems)
+    return parsed, catalogue
+
+
+def _reward_warnings(parsed: ParsedContent, catalogue: ParsedRewards) -> RewardWarnings:
+    any_video = any(video_path(clip.filename).is_file() for clip in parsed.clips)
+    return warnings_for(catalogue, any_video)
+
+
+def _art_fields(picture) -> dict:
+    return {
+        "art": picture.art,
+        "art_checked_by": picture.art_checked_by,
+        "art_checked_on": picture.art_checked_on,
+        "art_hash": picture.art_hash,
+    }
+
+
+def _load_rewards(catalogue: ParsedRewards, report: LoadReport) -> None:
+    for hero in catalogue.heroes:
+        Hero.objects.update_or_create(
+            content_id=hero.content_id,
+            defaults={"name": hero.name, "position": hero.position, **_art_fields(hero.art)},
+        )
+    Hero.objects.exclude(content_id__in=[hero.content_id for hero in catalogue.heroes]).delete()
+
+    for reward in catalogue.rewards:
+        Reward.objects.update_or_create(
+            content_id=reward.content_id,
+            defaults={
+                "kind": reward.kind,
+                "slot": reward.slot,
+                "name": reward.name,
+                "description": reward.description,
+                "unlock_kind": reward.unlock_kind,
+                "unlock_n": reward.unlock_n,
+                "position": reward.position,
+                **_art_fields(reward.art),
+            },
+        )
+    # A reward taken out of the file goes. A child who wore it keeps the id in
+    # locker.Locker (text, not a key), and the locker simply stops showing it.
+    Reward.objects.exclude(content_id__in=[r.content_id for r in catalogue.rewards]).delete()
+
+    report.heroes = len(catalogue.heroes)
+    report.items = len(catalogue.items)
+    report.stickers = len(catalogue.stickers)
+
+
 @transaction.atomic
-def load_content(content_dir: Path | None = None) -> LoadReport:
+def load_content(content_dir: Path | None = None, rewards_path: Path | None = None) -> LoadReport:
     """Read the files and make the database match them."""
-    directory = Path(content_dir or settings.CONTENT_DIR)
-    parsed = read_content(directory)
+    parsed, catalogue = _read_all(content_dir, rewards_path)
     _check_immutable_ids(parsed)
 
     report = LoadReport()
@@ -143,17 +212,26 @@ def load_content(content_dir: Path | None = None) -> LoadReport:
 
     Habit.objects.exclude(content_id__in=seen_habits).delete()
 
+    _load_rewards(catalogue, report)
+    report.rewards = _reward_warnings(parsed, catalogue)
     return report
 
 
-def check_content(content_dir: Path | None = None) -> LoadReport:
+def check_content(content_dir: Path | None = None, rewards_path: Path | None = None) -> LoadReport:
     """Validate the files without touching the database."""
-    directory = Path(content_dir or settings.CONTENT_DIR)
-    parsed = read_content(directory)
-    report = LoadReport(days=len(parsed.days), clips=len(parsed.clips), habits=len(parsed.habits))
+    parsed, catalogue = _read_all(content_dir, rewards_path)
+    report = LoadReport(
+        days=len(parsed.days),
+        clips=len(parsed.clips),
+        habits=len(parsed.habits),
+        heroes=len(catalogue.heroes),
+        items=len(catalogue.items),
+        stickers=len(catalogue.stickers),
+    )
     report.missing_videos = [
         clip.filename for clip in parsed.clips if not video_path(clip.filename).is_file()
     ]
+    report.rewards = _reward_warnings(parsed, catalogue)
     return report
 
 

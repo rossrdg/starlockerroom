@@ -53,11 +53,15 @@ def test_no_static_folder_and_empty_folder_pass(static: Path) -> None:
     assert check_images.check_static(static) == []
 
 
+LAYER = check_images.LAYER_SIZE
+STICKER = check_images.STICKER_SIZE
+
+
 def test_a_correct_set_passes(static: Path) -> None:
-    save_image(static / "avatar" / "base.webp", (64, 96))
-    save_image(static / "avatar" / "hats" / "cap.webp", (64, 96))
-    save_image(static / "stickers" / "star.webp")
-    save_image(static / "items" / "kit.webp")
+    save_image(static / "avatar" / "hero.webp", LAYER)
+    save_image(static / "avatar" / "kit.webp", LAYER)
+    save_image(static / "avatar" / "backgrounds" / "pitch.webp", LAYER, mode="RGB")
+    save_image(static / "stickers" / "star.webp", STICKER)
     save_image(static / "img" / "pitch.webp", mode="RGB")
     save_image(static / "pwa" / "icon-192.png", (192, 192), fmt="PNG")
     write_file(static / "icons" / "home.svg", TINY_SVG)
@@ -132,17 +136,45 @@ def test_css_and_js_are_not_images(static: Path) -> None:
     assert check_images.check_static(static) == []
 
 
-def test_avatar_layers_must_share_one_size(static: Path) -> None:
-    save_image(static / "avatar" / "base.webp", (64, 96))
-    save_image(static / "avatar" / "hats" / "cap.webp", (64, 64))
-    [problem] = check_images.check_static(static)
-    assert "различен размер" in problem
+def test_an_avatar_layer_must_be_768_by_1024(static: Path) -> None:
+    save_image(static / "avatar" / "hero.webp", (64, 96))
+    save_image(static / "avatar" / "backgrounds" / "pitch.webp", (1024, 768), mode="RGB")
+    problems = check_images.check_static(static)
+    assert len(problems) == 2
+    assert all("трябва 768x1024" in p for p in problems)
 
 
 def test_avatar_layer_without_transparency_is_refused(static: Path) -> None:
-    save_image(static / "avatar" / "base.webp", (64, 96), mode="RGB")
+    save_image(static / "avatar" / "hero.webp", LAYER, mode="RGB")
     [problem] = check_images.check_static(static)
     assert "без прозрачност" in problem
+
+
+def test_a_background_needs_no_transparency(static: Path) -> None:
+    save_image(static / "avatar" / "backgrounds" / "pitch.webp", LAYER, mode="RGB")
+    save_image(static / "avatar" / "backgrounds" / "night.webp", LAYER)
+    assert check_images.check_static(static) == []
+
+
+def test_a_sticker_must_be_512_by_512(static: Path) -> None:
+    save_image(static / "stickers" / "star.webp", (256, 256))
+    save_image(static / "stickers" / "plain.webp", STICKER, mode="RGB")
+    [problem] = check_images.check_static(static)
+    assert "star.webp" in problem and "трябва 512x512" in problem
+
+
+def test_there_is_no_items_folder(static: Path) -> None:
+    """Slice 7: an item is one picture - its layer in avatar/. No icons."""
+    save_image(static / "items" / "kit.webp")
+    [problem] = check_images.check_static(static)
+    assert "непозната папка" in problem
+
+
+def test_check_art_names_the_same_sizes() -> None:
+    from apps.content.management.commands import check_art
+
+    assert check_art.LAYER_SIZE == check_images.size_of(LAYER)
+    assert check_art.STICKER_SIZE == check_images.size_of(STICKER)
 
 
 def test_file_that_is_not_what_its_name_says_is_refused(static: Path) -> None:

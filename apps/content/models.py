@@ -170,3 +170,103 @@ class Habit(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+
+# ---------------------------------------------------------------------------
+# The rewards of the locker (slice 7): heroes, avatar items and stickers
+# ---------------------------------------------------------------------------
+
+
+class ArtCheckable(models.Model):
+    """A picture signed off against docs/art-checklist.md.
+
+    Only ``manage.py check_art`` fills these fields, and only when the owner runs
+    it. ``art_hash`` is the SHA-256 of the file as it was checked: a new file
+    under the same name is unchecked until it is checked again.
+    """
+
+    #: Path under static/ ("avatar/kit-red.webp"); the file may not exist yet.
+    art = models.CharField(max_length=120)
+    art_checked_by = models.CharField(max_length=100, blank=True)
+    art_checked_on = models.DateField(null=True, blank=True)
+    art_hash = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        abstract = True
+
+    @property
+    def art_present(self) -> bool:
+        from apps.content import art
+
+        return art.file_hash(self.art) is not None
+
+    @property
+    def art_is_checked(self) -> bool:
+        from apps.content import art
+
+        digest = art.file_hash(self.art)
+        return bool(
+            self.art_checked_by and self.art_checked_on and digest and self.art_hash == digest
+        )
+
+
+class Hero(ArtCheckable):
+    """A figure the child plays as. Every hero is open from the first day."""
+
+    content_id = models.CharField(max_length=40, unique=True)
+    name = models.CharField(max_length=60)
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["position"]
+        verbose_name = "герой"
+        verbose_name_plural = "герои"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Reward(ArtCheckable):
+    """An avatar item or a sticker, unlocked by one condition on the child's actions."""
+
+    ITEM = "item"
+    STICKER = "sticker"
+    KINDS = {ITEM: "предмет", STICKER: "стикер"}
+
+    #: The slots of the avatar, bottom to top; the hero sits between the
+    #: background and the kit. locker.Locker has one field per slot (a test holds it).
+    SLOTS = {
+        "background": "Фон",
+        "kit": "Екип",
+        "boots": "Обувки",
+        "accessory": "Аксесоар",
+    }
+
+    #: What a reward may be unlocked by. One condition per reward, never a
+    #: combination (decisions.md, slice 7). apps.locker.rules counts them.
+    UNLOCKS = {
+        "days": "Започнати дни",
+        "streak": "Най-добър стрийк",
+        "quiz_correct": "Верни отговори",
+        "habits": "Дни с отчетени навици",
+        "clips": "Гледани клипове",
+        "level": "Ниво",
+    }
+
+    content_id = models.CharField(max_length=40, unique=True)
+    kind = models.CharField(max_length=10, choices=KINDS)
+    #: Items only.
+    slot = models.CharField(max_length=20, choices=SLOTS, blank=True)
+    name = models.CharField(max_length=60)
+    description = models.CharField(max_length=200, blank=True)
+    unlock_kind = models.CharField(max_length=20, choices=UNLOCKS)
+    unlock_n = models.PositiveSmallIntegerField()
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["kind", "position"]
+        verbose_name = "награда"
+        verbose_name_plural = "награди"
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.name}"

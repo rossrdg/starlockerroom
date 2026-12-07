@@ -1,0 +1,9 @@
+{% load i18n %}
+<div class="panel locker-line">
+  {% include "locker/avatar.html" with layers=data.layers small=True %}
+  <p>
+    {% if not data.hero %}<span class="muted">{% translate "Избери герой" %}</span><br>{% endif %}
+    <a href="{% url 'locker:locker' %}">{% translate "Съблекалня" %}</a>
+    · {% blocktranslate with n=data.stickers total=data.stickers_total %}Стикери {{ n }} от {{ total }}{% endblocktranslate %}
+  </p>
+</div>

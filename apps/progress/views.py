@@ -19,14 +19,14 @@ from django.views.decorators.http import require_POST, require_safe
 
 from apps.content.models import Habit
 from apps.content.services import video_path
-from apps.progress import services
+from apps.progress import extensions, services
 from apps.progress.forms import DayForm, HabitsForm, QuizForm
 from apps.progress.labels import STAT_LABELS
 from apps.progress.rules import Kind, Refusal
 from config import clock
 
 
-def _child_required(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+def child_required(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
     @wraps(view)
     def wrapper(request: HttpRequest, *args, **kwargs) -> HttpResponse:
         if request.child is None:
@@ -45,7 +45,8 @@ def _habits() -> list[Habit]:
 def play(request: HttpRequest) -> HttpResponse:
     if request.child is None:
         return render(request, "accounts/child/signed_out.html")
-    progress = services.progress(request.child, clock.now())
+    now = clock.now()
+    progress = services.progress(request.child, now)
     card = services.card(progress)
     return render(
         request,
@@ -60,6 +61,13 @@ def play(request: HttpRequest) -> HttpResponse:
                 and (progress.today.clip_done or progress.clip is None)
             ),
             "habits_form": HabitsForm(habits=_habits()),
+            "extensions": [
+                {
+                    "template": extension.play_template,
+                    "data": extension.play_context(request.child, now),
+                }
+                for extension in extensions.extensions()
+            ],
         },
     )
 
@@ -88,6 +96,10 @@ def _tell(request: HttpRequest, award: services.Award) -> HttpResponse:
         )
     if award.level_up:
         messages.success(request, _("Ниво %(n)s!") % {"n": award.level_up})
+    if award.news:
+        messages.success(
+            request, _("Ново в съблекалнята: %(news)s.") % {"news": ", ".join(award.news)}
+        )
     return redirect("progress:play")
 
 
@@ -100,19 +112,19 @@ def _day_action(request: HttpRequest, kind: Kind) -> HttpResponse:
 
 
 @require_POST
-@_child_required
+@child_required
 def story(request: HttpRequest) -> HttpResponse:
     return _day_action(request, Kind.STORY)
 
 
 @require_POST
-@_child_required
+@child_required
 def clip(request: HttpRequest) -> HttpResponse:
     return _day_action(request, Kind.CLIP)
 
 
 @require_POST
-@_child_required
+@child_required
 def quiz(request: HttpRequest) -> HttpResponse:
     form = QuizForm(request.POST)
     if not form.is_valid():
@@ -131,7 +143,7 @@ def quiz(request: HttpRequest) -> HttpResponse:
 
 
 @require_POST
-@_child_required
+@child_required
 def habits(request: HttpRequest) -> HttpResponse:
     form = HabitsForm(request.POST, habits=_habits())
     if not form.is_valid():
@@ -142,7 +154,7 @@ def habits(request: HttpRequest) -> HttpResponse:
 
 
 @require_safe
-@_child_required
+@child_required
 def video(request: HttpRequest) -> HttpResponse:
     """Today's clip, to the signed-in child only. No file name ever comes from the URL."""
     state = services.today_for(request.child, clock.now())

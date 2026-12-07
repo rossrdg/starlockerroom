@@ -92,4 +92,5 @@ SECTION = Section(
     not_exported={
         "progress.Action.child": "Файлът е подреден по деца: всеки ред е под своето дете.",
     },
+    position=10,
 )
