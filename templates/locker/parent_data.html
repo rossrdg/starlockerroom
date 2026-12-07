@@ -1,8 +1,8 @@
 {% load i18n %}
 <h3>{% translate "Съблекалня" %}</h3>
-<p class="muted">{% translate "Пазим само какво е избрало детето: героя и по един предмет за фон, екип, обувки и аксесоар. Без дати и часове на смените. Отключените стикери и предмети не се пазят - изчисляват се от действията." %}</p>
+<p class="muted">{% translate "Пазим само какво е избрало детето: един от двата героя и по един предмет за фон, екип, обувки и аксесоар. Без дати и часове на смените. Отключените стикери и предмети не се пазят - изчисляват се от действията." %}</p>
 <ul class="plain">
-  <li>{% translate "Герой" %}: <strong>{% if data.chosen.hero %}{{ data.chosen.hero.name|default:data.chosen.hero.id }}{% else %}{% translate "не е избран" %}{% endif %}</strong></li>
+  <li>{% translate "Герой" %}: <strong>{% if data.chosen.hero %}{% translate "избран" %}{% else %}{% translate "не е избран" %}{% endif %}</strong></li>
   <li>{% translate "Фон" %}: <strong>{% if data.chosen.background %}{{ data.chosen.background.name|default:data.chosen.background.id }}{% else %}-{% endif %}</strong></li>
   <li>{% translate "Екип" %}: <strong>{% if data.chosen.kit %}{{ data.chosen.kit.name|default:data.chosen.kit.id }}{% else %}-{% endif %}</strong></li>
   <li>{% translate "Обувки" %}: <strong>{% if data.chosen.boots %}{{ data.chosen.boots.name|default:data.chosen.boots.id }}{% else %}-{% endif %}</strong></li>

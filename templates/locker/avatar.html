@@ -2,7 +2,7 @@
 <span class="avatar{% if small %} small{% endif %}">
   {% for layer in layers %}{% if layer.url %}<img src="{{ layer.url }}" alt="" loading="lazy" width="768" height="1024">{% endif %}{% endfor %}
   <span class="tiles">
-    {% for layer in layers %}{% if not layer.url %}<span>{{ layer.name }}</span>{% endif %}{% empty %}<span class="muted">{% translate "Избери герой" %}</span>{% endfor %}
+    {% for layer in layers %}{% if not layer.url %}<span>{{ layer.name }}</span>{% endif %}{% endfor %}
   </span>
   {% for layer in layers %}{% if layer.unchecked %}<span class="badge warn unchecked">{% translate "непроверена картинка" %}</span>{% endif %}{% endfor %}
 </span>

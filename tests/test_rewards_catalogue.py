@@ -203,16 +203,20 @@ def test_the_catalogue_is_read_only_in_the_admin(rf) -> None:
 
 
 def test_the_names_have_no_emoji_and_no_digits() -> None:
+    # The names a child sees; a hero's name is never shown to a child (code only).
     parsed = read_rewards(REAL, django_settings.GAME)
-    names = [hero.name for hero in parsed.heroes] + [r.name for r in parsed.rewards]
-    texts = names + [r.description for r in parsed.rewards]
+    names = [r.name for r in parsed.rewards]
+    texts = names + [r.description for r in parsed.rewards] + [h.name for h in parsed.heroes]
     assert not [text for text in texts if EMOJI.search(text)]
     assert not [name for name in names if re.search(r"\d", name)]
 
 
 def test_the_real_catalogue_is_the_one_decided() -> None:
     parsed = read_rewards(REAL, django_settings.GAME)
-    assert len(parsed.heroes) == 4
+    assert [(h.content_id, h.art.art) for h in parsed.heroes] == [
+        ("hero-1", "avatar/hero-1.webp"),
+        ("hero-2", "avatar/hero-2.webp"),
+    ]
     items = parsed.items
     assert [item.unlock_kind for item in items] == ["level"] * 11
     assert sorted(item.unlock_n for item in items) == list(range(2, 13))
@@ -228,7 +232,7 @@ def test_the_real_catalogue_is_the_one_decided() -> None:
 
 def test_the_real_catalogue_loads() -> None:
     load_content()
-    assert (Hero.objects.count(), Reward.objects.count()) == (4, 27)
+    assert (Hero.objects.count(), Reward.objects.count()) == (2, 27)
 
 
 # --- 8-12: check_art -------------------------------------------------------------------

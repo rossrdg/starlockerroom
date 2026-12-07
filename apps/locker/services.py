@@ -121,8 +121,18 @@ def _save(child: Child, field: str, value: str) -> None:
     Locker.objects.filter(pk=locker.pk).update(**{field: value})
 
 
+def offered_heroes() -> list[Hero]:
+    """The heroes a child may choose: only those whose picture can be shown.
+
+    The child chooses by the picture alone - a hero's name is never shown to a
+    child (decisions.md, slice 7 - two heroes). So a hero without a picture
+    that may be shown here is not offered: there would be nothing to choose by.
+    """
+    return [hero for hero in Hero.objects.order_by("position") if picture(hero).url]
+
+
 def choose_hero(child: Child, hero_id: str) -> Outcome:
-    if not Hero.objects.filter(content_id=hero_id).exists():
+    if hero_id not in {hero.content_id for hero in offered_heroes()}:
         return Outcome.INVALID
     _save(child, "hero", hero_id)
     return Outcome.SAVED
@@ -197,11 +207,15 @@ def standing(child: Child, now: dt.datetime) -> Standing:
 
 
 def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
-    """The avatar bottom to top: background, hero, kit, boots, accessory."""
+    """The avatar bottom to top: background, hero, kit, boots, accessory.
+
+    A hero whose picture cannot be shown is left out - never a tile with its
+    name. Items without a picture are tiles with their names, as before.
+    """
     stack: list[Picture] = []
     if "background" in worn:
         stack.append(picture(worn["background"]))
-    if hero is not None:
+    if hero is not None and picture(hero).url:
         stack.append(picture(hero))
     stack.extend(picture(worn[slot]) for slot in SLOTS if slot != "background" and slot in worn)
     return stack
@@ -213,6 +227,7 @@ def play_context(child: Child, now: dt.datetime) -> dict[str, Any]:
     have, total = state.count(Reward.STICKER)
     return {
         "hero": state.hero,
+        "heroes_offered": bool(offered_heroes()),
         "layers": layers(state.hero, state.worn),
         "stickers": have,
         "stickers_total": total,
@@ -253,7 +268,7 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
     ]
     have, total = state.count(Reward.STICKER)
     return {
-        "heroes": [{"hero": hero, "picture": picture(hero)} for hero in state.heroes],
+        "heroes": [{"hero": hero, "picture": picture(hero)} for hero in offered_heroes()],
         "hero": state.hero,
         "avatar": layers(state.hero, state.worn),
         "slots": slots,
