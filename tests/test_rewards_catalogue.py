@@ -20,7 +20,7 @@ from PIL import Image
 
 from apps.accounts import services as accounts_services
 from apps.content.loading import EMOJI, ContentError
-from apps.content.models import Hero, Reward
+from apps.content.models import Figure, Hero, Reward
 from apps.content.rewards import read_rewards
 from apps.content.services import check_content, load_content
 from apps.locker.models import Locker
@@ -34,12 +34,17 @@ ART = 'art_checked_by = ""\nart_checked_on = ""\nart_hash = ""\n'
 
 HERO = '[[hero]]\nid = "hero-a"\nname = "Първи"\nart = "avatar/hero-a.webp"\n' + ART
 ITEM = (
-    '[[item]]\nid = "kit-a"\nslot = "kit"\nname = "Екип"\n'
-    'unlock = { kind = "level", n = 2 }\nart = "avatar/kit-a.webp"\n' + ART
+    '[[item]]\nid = "boots-a"\nslot = "boots"\nname = "Екип"\n'
+    'unlock = { kind = "level", n = 2 }\nart = "avatar/boots-a.webp"\n' + ART
 )
 BACKGROUND = (
     '[[item]]\nid = "bg-a"\nslot = "background"\nname = "Фон"\n'
     'unlock = { kind = "level", n = 3 }\nart = "avatar/backgrounds/bg-a.webp"\n' + ART
+)
+KIT = '[[item]]\nid = "kit-a"\nslot = "kit"\nname = "Екип"\nunlock = { kind = "level", n = 4 }\n'
+FIGURE = (
+    '[[figure]]\nid = "kit-a-hero-a"\nitem = "kit-a"\nhero = "hero-a"\n'
+    'art = "avatar/figures/kit-a-hero-a.webp"\n' + ART
 )
 STICKER = (
     '[[sticker]]\nid = "sticker-a"\nname = "Стикер"\ndescription = "Описание."\n'
@@ -105,8 +110,8 @@ def test_the_command_counts_the_rewards(catalogue) -> None:
     ("parts", "message"),
     [
         ((HERO, HERO.replace("Първи", "Втори")), "already used"),
-        ((HERO, ITEM, STICKER.replace('"sticker-a"', '"kit-a"')), "already used"),
-        ((HERO, ITEM.replace('slot = "kit"', 'slot = "hat"')), "slot must be one of"),
+        ((HERO, ITEM, STICKER.replace('"sticker-a"', '"boots-a"')), "already used"),
+        ((HERO, ITEM.replace('slot = "boots"', 'slot = "hat"')), "slot must be one of"),
         ((HERO, ITEM.replace('kind = "level"', 'kind = "goals"')), "unlock.kind must be"),
         ((HERO, ITEM.replace("n = 2", "n = 0")), "unlock.n must be"),
         ((HERO, ITEM.replace("n = 2", "n = 16")), "above the last level"),
@@ -117,13 +122,13 @@ def test_the_command_counts_the_rewards(catalogue) -> None:
         ((HERO, STICKER.replace('unlock = { kind = "days", n = 1 }\n', "")), "missing unlock"),
         ((HERO, BACKGROUND.replace("avatar/backgrounds/", "avatar/")), "art must be"),
         (
-            (HERO, ITEM.replace('"avatar/kit-a.webp"', '"avatar/backgrounds/kit-a.webp"')),
+            (HERO, ITEM.replace('"avatar/boots-a.webp"', '"avatar/backgrounds/boots-a.webp"')),
             "art must be",
         ),
         ((HERO, STICKER.replace("stickers/", "avatar/")), "art must be"),
-        ((HERO, ITEM.replace("kit-a.webp", "kit-a.png")), "art must be"),
-        ((HERO, ITEM.replace("kit-a.webp", "../kit-a.webp")), "art must be"),
-        ((HERO, ITEM.replace('id = "kit-a"', 'id = "Kit A"')), "id must be"),
+        ((HERO, ITEM.replace("boots-a.webp", "boots-a.png")), "art must be"),
+        ((HERO, ITEM.replace("boots-a.webp", "../boots-a.webp")), "art must be"),
+        ((HERO, ITEM.replace('id = "boots-a"', 'id = "Kit A"')), "id must be"),
         ((HERO, ITEM.replace("Екип", "Екип \U0001f525")), "emoji"),
         ((HERO, ITEM.replace('art_hash = ""\n', "")), "missing art_hash"),
         ((HERO, ITEM.replace('name = "Екип"', 'name = "Екип"\nprice = 3')), "unknown key"),
@@ -142,7 +147,7 @@ def test_a_broken_catalogue_loads_nothing(catalogue, parts, message) -> None:
 
 
 def test_every_problem_is_reported_at_once(catalogue) -> None:
-    catalogue(HERO, ITEM.replace('slot = "kit"', 'slot = "hat"').replace("n = 2", "n = 0"))
+    catalogue(HERO, ITEM.replace('slot = "boots"', 'slot = "hat"').replace("n = 2", "n = 0"))
     with pytest.raises(ContentError) as error:
         check_content()
     assert len(error.value.problems) >= 2
@@ -160,11 +165,11 @@ def test_a_missing_file_is_an_error(catalogue, settings) -> None:
 def test_a_removed_reward_goes_and_the_childs_choice_stays(catalogue, parent) -> None:
     load_content()
     child, _code = accounts_services.create_child(parent)
-    Locker.objects.create(child=child, kit="kit-a")
+    Locker.objects.create(child=child, kit="boots-a")
     catalogue(HERO, BACKGROUND, STICKER)
     load_content()
-    assert not Reward.objects.filter(content_id="kit-a").exists()
-    assert Locker.objects.get(child=child).kit == "kit-a"
+    assert not Reward.objects.filter(content_id="boots-a").exists()
+    assert Locker.objects.get(child=child).kit == "boots-a"
 
 
 # --- 4: warnings, not errors ---------------------------------------------------------
@@ -187,7 +192,7 @@ def test_missing_and_unchecked_pictures_are_warnings(catalogue, settings) -> Non
     webp(settings.ART_DIR / "avatar" / "hero-a.webp", (768, 1024))
     report = check_content()
     assert report.rewards.unchecked_art == ["hero-a"]
-    assert set(report.rewards.missing_art) == {"kit-a", "bg-a", "sticker-a"}
+    assert set(report.rewards.missing_art) == {"boots-a", "bg-a", "sticker-a"}
 
 
 # --- 5-7: the admin and the real catalogue -------------------------------------------
@@ -211,15 +216,27 @@ def test_the_names_have_no_emoji_and_no_digits() -> None:
     assert not [name for name in names if re.search(r"\d", name)]
 
 
-def test_the_real_catalogue_is_the_one_decided() -> None:
+def test_the_real_catalogue_follows_the_rules() -> None:
+    """Rules, not counts: a new colour of kit on any level 2-12 passes unchanged."""
+    parsed = read_rewards(REAL, django_settings.GAME)
+    items = parsed.items
+    assert {item.unlock_kind for item in items} == {"level"}
+    assert {item.unlock_n for item in items} == set(range(2, 13))
+    kits = [item.content_id for item in items if item.slot == "kit"]
+    heroes = [hero.content_id for hero in parsed.heroes]
+    assert sorted((f.item, f.hero) for f in parsed.figures) == sorted(
+        (kit, hero) for kit in kits for hero in heroes
+    )
+    assert all(f.content_id == f"{f.item}-{f.hero}" for f in parsed.figures)
+
+
+def test_the_first_catalogue_is_the_one_decided() -> None:
     parsed = read_rewards(REAL, django_settings.GAME)
     assert [(h.content_id, h.art.art) for h in parsed.heroes] == [
         ("hero-1", "avatar/hero-1.webp"),
         ("hero-2", "avatar/hero-2.webp"),
     ]
-    items = parsed.items
-    assert [item.unlock_kind for item in items] == ["level"] * 11
-    assert sorted(item.unlock_n for item in items) == list(range(2, 13))
+    assert len(parsed.figures) == 6  # 3 kits x 2 heroes
     stickers = {(s.unlock_kind, s.unlock_n) for s in parsed.stickers}
     assert len(parsed.stickers) == 16
     assert stickers == {
@@ -232,7 +249,7 @@ def test_the_real_catalogue_is_the_one_decided() -> None:
 
 def test_the_real_catalogue_loads() -> None:
     load_content()
-    assert (Hero.objects.count(), Reward.objects.count()) == (2, 27)
+    assert (Hero.objects.count(), Reward.objects.count(), Figure.objects.count()) == (2, 27, 6)
 
 
 # --- 8-12: check_art -------------------------------------------------------------------
@@ -242,8 +259,8 @@ def test_check_art_signs_the_picture_and_touches_nothing_else(catalogue, setting
     text = HERO.replace('name = "Първи"', 'name = "Първи"  # ИМЕ: чернова')
     catalogue(text, ITEM, BACKGROUND, STICKER)
     before = settings.REWARDS_PATH.read_text(encoding="utf-8")
-    webp(settings.ART_DIR / "avatar" / "kit-a.webp", (768, 1024))
-    call_command("check_art", "kit-a", "--by", "Росен", stdout=StringIO())
+    webp(settings.ART_DIR / "avatar" / "boots-a.webp", (768, 1024))
+    call_command("check_art", "boots-a", "--by", "Росен", stdout=StringIO())
 
     after = settings.REWARDS_PATH.read_text(encoding="utf-8")
     changed = [
@@ -259,33 +276,33 @@ def test_check_art_signs_the_picture_and_touches_nothing_else(catalogue, setting
     assert 'art_checked_by = "Росен"' in after
     assert "# ИМЕ: чернова" in after
     assert b"\r\n" not in settings.REWARDS_PATH.read_bytes()
-    item = Reward.objects.get(content_id="kit-a")
+    item = Reward.objects.get(content_id="boots-a")
     assert item.art_is_checked
     assert not Hero.objects.get(content_id="hero-a").art_is_checked
 
 
 def test_check_art_refuses_a_picture_that_is_not_there(catalogue) -> None:
     with pytest.raises(CommandError, match="Липсва файл"):
-        call_command("check_art", "kit-a", "--by", "Росен")
+        call_command("check_art", "boots-a", "--by", "Росен")
     with pytest.raises(CommandError, match="Няма герой"):
         call_command("check_art", "nobody", "--by", "Росен")
     with pytest.raises(CommandError, match="Нужни са"):
-        call_command("check_art", "kit-a")
+        call_command("check_art", "boots-a")
 
 
 def test_a_changed_file_is_unchecked_again(catalogue, settings, clock) -> None:
-    path = settings.ART_DIR / "avatar" / "kit-a.webp"
+    path = settings.ART_DIR / "avatar" / "boots-a.webp"
     webp(path, (768, 1024))
-    call_command("check_art", "kit-a", "--by", "Росен", stdout=StringIO())
-    assert Reward.objects.get(content_id="kit-a").art_is_checked
+    call_command("check_art", "boots-a", "--by", "Росен", stdout=StringIO())
+    assert Reward.objects.get(content_id="boots-a").art_is_checked
     webp(path, (768, 1024), colour=(30, 200, 30, 255))
-    assert not Reward.objects.get(content_id="kit-a").art_is_checked
-    assert check_content().rewards.unchecked_art == ["kit-a"]
+    assert not Reward.objects.get(content_id="boots-a").art_is_checked
+    assert check_content().rewards.unchecked_art == ["boots-a"]
 
 
 def test_check_art_missing_is_the_artists_worklist(catalogue, settings, clock) -> None:
-    webp(settings.ART_DIR / "avatar" / "kit-a.webp", (768, 1024))
-    call_command("check_art", "kit-a", "--by", "Росен", stdout=StringIO())
+    webp(settings.ART_DIR / "avatar" / "boots-a.webp", (768, 1024))
+    call_command("check_art", "boots-a", "--by", "Росен", stdout=StringIO())
     webp(settings.ART_DIR / "avatar" / "hero-a.webp", (768, 1024))
     out = StringIO()
     call_command("check_art", "--missing", stdout=out)
@@ -293,7 +310,7 @@ def test_check_art_missing_is_the_artists_worklist(catalogue, settings, clock) -
     assert "hero-a: static/avatar/hero-a.webp - не е проверена (768x1024, прозрачен фон" in text
     assert "bg-a: static/avatar/backgrounds/bg-a.webp - липсва (768x1024, без прозрачност)" in text
     assert "sticker-a: static/stickers/sticker-a.webp - липсва (512x512" in text
-    assert "kit-a" not in text
+    assert "boots-a" not in text
     assert "Общо 3 от 4 картинки чакат." in text
 
 
@@ -326,3 +343,66 @@ def test_nothing_but_the_owner_calls_check_art() -> None:
             if CALL.search(path.read_text(encoding="utf-8", errors="replace")):
                 offenders.append(str(path.relative_to(ROOT)))
     assert offenders == []
+
+
+# --- Kits as figures -----------------------------------------------------------------
+
+
+def test_a_kit_is_its_figures(catalogue) -> None:
+    catalogue(HERO, KIT, FIGURE)
+    load_content()
+    figure = Figure.objects.get()
+    assert (figure.item.content_id, figure.hero.content_id) == ("kit-a", "hero-a")
+    assert figure.name == "Екип"
+    assert Reward.objects.get(content_id="kit-a").art == ""
+    assert check_content().figures == 1
+
+
+@pytest.mark.parametrize(
+    ("parts", "message"),
+    [
+        ((HERO, KIT), "kit kit-a has no [[figure]] for hero-a"),
+        (
+            (HERO, KIT.replace("n = 4 }\n", 'n = 4 }\nart = "avatar/kit-a.webp"\n'), FIGURE),
+            "no art of its own",
+        ),
+        (
+            (HERO, KIT, FIGURE, FIGURE.replace('id = "kit-a-hero-a"', 'id = "kit-a-again"')),
+            "a second figure",
+        ),
+        (
+            (HERO, ITEM, FIGURE.replace('item = "kit-a"', 'item = "boots-a"')),
+            "only kits are figures",
+        ),
+        ((HERO, KIT, FIGURE.replace('item = "kit-a"', 'item = "kit-z"')), "is not an item"),
+        ((HERO, KIT, FIGURE.replace('hero = "hero-a"', 'hero = "hero-z"')), "is not a hero"),
+        ((HERO, KIT, FIGURE.replace("avatar/figures/", "avatar/")), "art must be avatar/figures/"),
+        (
+            (HERO, KIT, FIGURE.replace('hero = "hero-a"', 'hero = "hero-a"\nname = "x"')),
+            "unknown key name",
+        ),
+        ((HERO, KIT, FIGURE.replace('id = "kit-a-hero-a"', 'id = "hero-a"')), "already used"),
+    ],
+)
+def test_a_broken_figure_loads_nothing(catalogue, parts, message) -> None:
+    catalogue(*parts)
+    with pytest.raises(ContentError) as error:
+        load_content()
+    assert any(message in problem for problem in error.value.problems), error.value.problems
+    assert not Reward.objects.exists()
+
+
+def test_a_figure_is_checked_like_any_picture(catalogue, settings, clock) -> None:
+    catalogue(HERO, KIT, FIGURE)
+    webp(settings.ART_DIR / "avatar" / "figures" / "kit-a-hero-a.webp", (768, 1024))
+    out = StringIO()
+    call_command("check_art", "--missing", stdout=out)
+    text = out.getvalue()
+    assert "kit-a-hero-a: static/avatar/figures/kit-a-hero-a.webp - не е проверена" in text
+    assert "героят облечен" in text
+    assert "kit-a:" not in text  # the kit itself has no picture
+    with pytest.raises(CommandError, match="по фигурите си"):
+        call_command("check_art", "kit-a", "--by", "Росен")
+    call_command("check_art", "kit-a-hero-a", "--by", "Росен", stdout=StringIO())
+    assert Figure.objects.get().art_is_checked
+    assert check_content().rewards.unchecked_art == []

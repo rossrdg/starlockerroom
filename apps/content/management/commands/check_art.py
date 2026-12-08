@@ -24,8 +24,8 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.content import art
 from apps.content.loading import ContentError
-from apps.content.models import Hero, Reward
-from apps.content.rewards import BACKGROUND_FOLDER, STICKER_FOLDER
+from apps.content.models import Figure, Hero, Reward
+from apps.content.rewards import BACKGROUND_FOLDER, FIGURE_FOLDER, STICKER_FOLDER
 from apps.content.services import load_content
 
 #: The sizes are decided in decisions.md, slice 7; scripts/check_images.py holds them.
@@ -41,6 +41,8 @@ def requirement(path: str) -> str:
         return f"{STICKER_SIZE}, прозрачност по желание"
     if path.startswith(BACKGROUND_FOLDER):
         return f"{LAYER_SIZE}, без прозрачност"
+    if path.startswith(FIGURE_FOLDER):
+        return f"{LAYER_SIZE}, прозрачен фон, героят облечен, на мястото на образеца"
     return f"{LAYER_SIZE}, прозрачен фон, нарисуван на мястото си върху платното"
 
 
@@ -100,12 +102,16 @@ class Command(BaseCommand):
         if not content_id or not reviewer:
             raise CommandError('Нужни са id и --by "Име" (или само --missing).')
 
-        entry: Hero | Reward | None = (
+        entry: Hero | Reward | Figure | None = (
             Hero.objects.filter(content_id=content_id).first()
-            or Reward.objects.filter(content_id=content_id).first()
+            or Reward.objects.filter(content_id=content_id).exclude(art="").first()
+            or Figure.objects.filter(content_id=content_id).first()
         )
         if entry is None:
-            raise CommandError(f"Няма герой, предмет или стикер {content_id}.")
+            raise CommandError(
+                f"Няма герой, предмет, стикер или фигура {content_id}. "
+                "Екипът се проверява по фигурите си (<екип>-<герой>)."
+            )
         digest = art.file_hash(entry.art)
         if digest is None:
             raise CommandError(
@@ -128,7 +134,11 @@ class Command(BaseCommand):
         )
 
     def _missing(self) -> None:
-        entries: list[Hero | Reward] = [*Hero.objects.all(), *Reward.objects.all()]
+        entries: list[Hero | Reward | Figure] = [
+            *Hero.objects.all(),
+            *Reward.objects.exclude(art=""),
+            *Figure.objects.select_related("item"),
+        ]
         rows = []
         for entry in entries:
             if not entry.art_present:

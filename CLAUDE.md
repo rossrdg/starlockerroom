@@ -89,6 +89,7 @@ uv run python scripts/audit.py          # уязвимости в uv.lock
 uv run --env-file .env python manage.py cleanup   # непотвърдени акаунти, стари опити, неактивност
 uv run --env-file .env python manage.py cleanup --dry-run   # само брои, нищо не праща и не трие
 uv run --env-file .env python manage.py load_content --check   # дни, клипове и rewards.toml
+uv run --env-file .env python scripts/art.py kit <id> --name "..." --level N hero-1=a.png hero-2=b.png
 ```
 
 `pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`

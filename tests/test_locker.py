@@ -560,3 +560,99 @@ def test_nothing_says_boy_or_girl() -> None:
         if words.search(path.read_text(encoding="utf-8"))
     ]
     assert found == []
+
+
+# --- Kits as figures (a worn kit is the hero in it) -----------------------------------
+
+
+def figure_file(art_dir: Path, kit: str, hero: str) -> Path:
+    return art_dir / "avatar" / "figures" / f"{kit}-{hero}.webp"
+
+
+def test_a_worn_kit_shows_the_hero_in_it_instead_of_the_hero(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)  # level 3: the green kit
+    for hero in HEROES:
+        webp(figure_file(art_dir, "kit-green", hero), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    said = play(browser, "locker:wear", {"slot": "kit", "item": "kit-green"})
+    assert said[-1] == "Запазено."
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [layer.url for layer in avatar] == ["/static/avatar/figures/kit-green-hero-1.webp"]
+
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})  # the figure follows the hero
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [layer.url for layer in avatar] == ["/static/avatar/figures/kit-green-hero-2.webp"]
+
+
+def test_the_layers_are_background_figure_boots(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 200)  # level 4: background, kit, boots
+    webp(figure_file(art_dir, "kit-green", "hero-1"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    for slot, item in (
+        ("background", "bg-training"),
+        ("kit", "kit-green"),
+        ("boots", "boots-white"),
+    ):
+        browser.post(reverse("locker:wear"), {"slot": slot, "item": item})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [(layer.name, bool(layer.url)) for layer in avatar] == [
+        ("Тренировъчно игрище", False),
+        ("Зелен тренировъчен екип", True),
+        ("Бели бутонки", False),
+    ]
+
+
+def test_a_kit_whose_figure_cannot_be_shown_is_the_hero_and_a_tile(kid, clock, settings) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "kit", "item": "kit-green"})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]  # no figure file
+    assert [(layer.url, layer.name) for layer in avatar] == [
+        ("/static/avatar/hero-1.webp", "Герой 1"),
+        (None, "Зелен тренировъчен екип"),
+    ]
+    shown = without_screen_reader_labels(browser.get(reverse("locker:locker")).content.decode())
+    assert "Зелен тренировъчен екип" in shown
+    assert "Герой 1" not in shown
+
+
+def test_an_unchecked_figure_never_reaches_a_child_in_production(
+    kid, clock, settings, art_dir
+) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    webp(figure_file(art_dir, "kit-green", "hero-1"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "kit", "item": "kit-green"})
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    for url in ("locker:locker", "progress:play"):
+        text = browser.get(reverse(url)).content.decode()
+        assert "kit-green-hero-1.webp" not in text
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    text = browser.get(reverse("locker:locker")).content.decode()
+    assert "kit-green-hero-1.webp" in text
+    assert "непроверена картинка" in text
+
+
+def test_the_kit_options_show_the_current_hero_in_each_kit(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    webp(figure_file(art_dir, "kit-green", "hero-2"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    page = browser.get(reverse("locker:locker"))
+    kits = next(slot for slot in page.context["slots"] if slot["slot"] == "kit")
+    green = next(o for o in kits["options"] if o["item"].content_id == "kit-green")
+    assert [layer.url for layer in green["preview"]] == [
+        "/static/avatar/figures/kit-green-hero-2.webp"
+    ]
+
+
+def test_without_a_hero_a_kit_is_a_tile(kid, clock) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    browser.post(reverse("locker:wear"), {"slot": "kit", "item": "kit-green"})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [(layer.url, layer.name) for layer in avatar] == [(None, "Зелен тренировъчен екип")]

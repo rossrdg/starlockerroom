@@ -42,7 +42,10 @@ art_checked_by = ""
 art_checked_on = ""
 art_hash = ""
 
-# --- Предмети (11, по един на ниво от 2 до 12) ------------------------------
+# --- Предмети (поне по един на всяко ниво от 2 до 12) -----------------------
+# Екипът няма собствена картинка: картинките му са фигурите по-долу - героят,
+# облечен в него, по една за всеки герой. Нов цвят на екип се добавя със
+# scripts/art.py kit (docs/art-checklist.md, „Как се добавя цвят на екип“).
 # Перфектно дете без клипове стига ниво 10, с клипове - 12. Нива 13-15 са
 # празни нарочно: остават за сезон 2.
 
@@ -61,10 +64,6 @@ id = "kit-green"
 slot = "kit"
 name = "Зелен тренировъчен екип"  # ИМЕ: чернова
 unlock = { kind = "level", n = 3 }
-art = "avatar/kit-green.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
 
 [[item]]
 id = "boots-white"
@@ -101,10 +100,6 @@ id = "kit-red-white"
 slot = "kit"
 name = "Червено-бял екип"  # ИМЕ: чернова
 unlock = { kind = "level", n = 7 }
-art = "avatar/kit-red-white.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
 
 [[item]]
 id = "boots-gold"
@@ -131,10 +126,6 @@ id = "kit-champion"
 slot = "kit"
 name = "Екип на шампиона"  # ИМЕ: чернова
 unlock = { kind = "level", n = 10 }
-art = "avatar/kit-champion.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
 
 [[item]]
 id = "boots-lightning"
@@ -316,6 +307,63 @@ name = "Режим на професионалист"  # ИМЕ: чернова
 description = "Петнадесет дни с отчетени навици."
 unlock = { kind = "habits", n = 15 }
 art = "stickers/sticker-pro-routine.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+# --- Фигури: героят, облечен в екипа (по една за всеки екип и герой) --------
+# Показва се на мястото на героя, когато екипът е облечен. id = <екип>-<герой>.
+
+[[figure]]
+id = "kit-green-hero-1"
+item = "kit-green"
+hero = "hero-1"
+art = "avatar/figures/kit-green-hero-1.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[figure]]
+id = "kit-green-hero-2"
+item = "kit-green"
+hero = "hero-2"
+art = "avatar/figures/kit-green-hero-2.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[figure]]
+id = "kit-red-white-hero-1"
+item = "kit-red-white"
+hero = "hero-1"
+art = "avatar/figures/kit-red-white-hero-1.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[figure]]
+id = "kit-red-white-hero-2"
+item = "kit-red-white"
+hero = "hero-2"
+art = "avatar/figures/kit-red-white-hero-2.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[figure]]
+id = "kit-champion-hero-1"
+item = "kit-champion"
+hero = "hero-1"
+art = "avatar/figures/kit-champion-hero-1.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+[[figure]]
+id = "kit-champion-hero-2"
+item = "kit-champion"
+hero = "hero-2"
+art = "avatar/figures/kit-champion-hero-2.webp"
 art_checked_by = ""
 art_checked_on = ""
 art_hash = ""

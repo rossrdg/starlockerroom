@@ -14,7 +14,7 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.content.loading import ContentError, ParsedContent, read_content
-from apps.content.models import Clip, Day, Habit, Hero, QuizOption, Reward
+from apps.content.models import Clip, Day, Figure, Habit, Hero, QuizOption, Reward
 from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, warnings_for
 
 
@@ -27,6 +27,7 @@ class LoadReport:
     heroes: int = 0
     items: int = 0
     stickers: int = 0
+    figures: int = 0
     rewards: RewardWarnings = field(default_factory=RewardWarnings)
 
     def __post_init__(self) -> None:
@@ -124,9 +125,23 @@ def _load_rewards(catalogue: ParsedRewards, report: LoadReport) -> None:
     # locker.Locker (text, not a key), and the locker simply stops showing it.
     Reward.objects.exclude(content_id__in=[r.content_id for r in catalogue.rewards]).delete()
 
+    heroes = {hero.content_id: hero for hero in Hero.objects.all()}
+    items = {item.content_id: item for item in Reward.objects.filter(kind=Reward.ITEM)}
+    for figure in catalogue.figures:
+        Figure.objects.update_or_create(
+            content_id=figure.content_id,
+            defaults={
+                "item": items[figure.item],
+                "hero": heroes[figure.hero],
+                **_art_fields(figure.art),
+            },
+        )
+    Figure.objects.exclude(content_id__in=[f.content_id for f in catalogue.figures]).delete()
+
     report.heroes = len(catalogue.heroes)
     report.items = len(catalogue.items)
     report.stickers = len(catalogue.stickers)
+    report.figures = len(catalogue.figures)
 
 
 @transaction.atomic
@@ -227,6 +242,7 @@ def check_content(content_dir: Path | None = None, rewards_path: Path | None = N
         heroes=len(catalogue.heroes),
         items=len(catalogue.items),
         stickers=len(catalogue.stickers),
+        figures=len(catalogue.figures),
     )
     report.missing_videos = [
         clip.filename for clip in parsed.clips if not video_path(clip.filename).is_file()

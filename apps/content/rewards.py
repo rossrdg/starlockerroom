@@ -10,10 +10,14 @@ The shape (decisions.md, slice 7)::
     [[hero]]      id, name, art, art_checked_by, art_checked_on, art_hash
     [[item]]      id, slot, name, unlock = { kind, n }, art, art_checked_*
     [[sticker]]   id, name, description, unlock = { kind, n }, art, art_checked_*
+    [[figure]]    id, item, hero, art, art_checked_*
 
 A hero has no condition - every hero is open from the first day. Items and
-stickers have exactly one. The ``art_checked_*`` keys are there from the start,
-empty, so that ``manage.py check_art`` has a place to write.
+stickers have exactly one. A kit has no picture of its own: it is a whole
+figure per hero, one [[figure]] for every hero (decisions.md, slice 7 - the
+seams of a single kit layer). scripts/art.py writes kits and figures.
+The ``art_checked_*`` keys are there from the start, empty, so that
+``manage.py check_art`` has a place to write.
 """
 
 from __future__ import annotations
@@ -36,13 +40,16 @@ KEYS = {
     "hero": {"id", "name", "art", *ART_KEYS},
     "item": {"id", "slot", "name", "unlock", "art", *ART_KEYS},
     "sticker": {"id", "name", "description", "unlock", "art", *ART_KEYS},
+    "figure": {"id", "item", "hero", "art", *ART_KEYS},
 }
+KIT_KEYS = KEYS["item"] - {"art", *ART_KEYS}
 
 #: The folder under static/ each kind of picture lives in. A background is the
 #: one avatar layer without transparency, so it has its own folder.
 AVATAR_FOLDER = "avatar/"
 BACKGROUND_FOLDER = "avatar/backgrounds/"
 STICKER_FOLDER = "stickers/"
+FIGURE_FOLDER = "avatar/figures/"
 
 #: Conditions bounded by the length of the season: none can be more than one
 #: a day. Habits are once per calendar day, and those go on while a child waits.
@@ -78,10 +85,21 @@ class ParsedReward:
     art: ParsedArt
 
 
+@dataclass(frozen=True)
+class ParsedFigure:
+    """A hero wearing a kit: the whole figure, drawn in the hero's place."""
+
+    content_id: str
+    item: str
+    hero: str
+    art: ParsedArt
+
+
 @dataclass
 class ParsedRewards:
     heroes: list[ParsedHero] = field(default_factory=list)
     rewards: list[ParsedReward] = field(default_factory=list)
+    figures: list[ParsedFigure] = field(default_factory=list)
 
     @property
     def items(self) -> list[ParsedReward]:
@@ -92,12 +110,20 @@ class ParsedRewards:
         return [reward for reward in self.rewards if reward.kind == "sticker"]
 
     def all_art(self) -> list[tuple[str, ParsedArt]]:
-        return [(hero.content_id, hero.art) for hero in self.heroes] + [
-            (reward.content_id, reward.art) for reward in self.rewards
-        ]
+        return (
+            [(hero.content_id, hero.art) for hero in self.heroes]
+            + [(r.content_id, r.art) for r in self.rewards if not is_kit(r.kind, r.slot)]
+            + [(figure.content_id, figure.art) for figure in self.figures]
+        )
+
+
+def is_kit(kind: str, slot: str) -> bool:
+    return kind == "item" and slot == "kit"
 
 
 def expected_folder(kind: str, slot: str = "") -> str:
+    if kind == "figure":
+        return FIGURE_FOLDER
     if kind == "sticker":
         return STICKER_FOLDER
     if kind == "item" and slot == "background":
@@ -199,7 +225,7 @@ def read_rewards(path: Path, game: Mapping[str, Any]) -> ParsedRewards:
         raise ContentError([f"{path}: not valid TOML: {error}"]) from error
 
     for stray in sorted(set(data) - set(KEYS)):
-        c.add(path, f"unknown section {stray} (only [[hero]], [[item]] and [[sticker]])")
+        c.add(path, f"unknown section {stray} (only [[hero]], [[item]], [[sticker]], [[figure]])")
 
     seen: dict[str, str] = {}
     for kind in ("hero", "item", "sticker"):
@@ -211,8 +237,13 @@ def read_rewards(path: Path, game: Mapping[str, Any]) -> ParsedRewards:
             elif content_id in seen:
                 c.add(where, f"id {content_id} is already used by a {seen[content_id]}")
             seen.setdefault(content_id, kind)
-            for stray in sorted(set(raw) - KEYS[kind]):
-                if kind == "hero" and stray == "unlock":
+            allowed = KEYS[kind]
+            if kind == "item" and str(raw.get("slot", "")).strip() == "kit":
+                allowed = KIT_KEYS
+            for stray in sorted(set(raw) - allowed):
+                if allowed is KIT_KEYS and stray == "art":
+                    c.add(where, "a kit has no art of its own - one [[figure]] per hero")
+                elif kind == "hero" and stray == "unlock":
                     c.add(where, "a hero has no unlock - every hero is open from the first day")
                 else:
                     c.add(where, f"unknown key {stray}")
@@ -243,9 +274,11 @@ def read_rewards(path: Path, game: Mapping[str, Any]) -> ParsedRewards:
                     unlock_kind=unlock_kind,
                     unlock_n=unlock_n,
                     position=position,
-                    art=_art(where, raw, kind, slot, c),
+                    art=ParsedArt() if slot == "kit" else _art(where, raw, kind, slot, c),
                 )
             )
+
+    _figures(path, data, parsed, seen, c)
 
     if not parsed.heroes:
         c.add(path, "at least one [[hero]] is required")
@@ -253,6 +286,43 @@ def read_rewards(path: Path, game: Mapping[str, Any]) -> ParsedRewards:
     if c.problems:
         raise ContentError(c.problems)
     return parsed
+
+
+def _figures(
+    path: Path, data: dict[str, Any], parsed: ParsedRewards, seen: dict[str, str], c: Collector
+) -> None:
+    """Every kit has exactly one figure for every hero, and nothing else has any."""
+    heroes = [hero.content_id for hero in parsed.heroes]
+    items = {r.content_id: r for r in parsed.rewards if r.kind == "item"}
+    pairs: set[tuple[str, str]] = set()
+    for position, raw in enumerate(_entries(str(path), data, "figure", c), start=1):
+        content_id = str(raw.get("id", "") or "").strip()
+        where = f"{path} [[figure]] {content_id or position}"
+        if not ID.match(content_id) or len(content_id) > 40:
+            c.add(where, "id must be lowercase letters, digits and dashes, up to 40")
+        elif content_id in seen:
+            c.add(where, f"id {content_id} is already used by a {seen[content_id]}")
+        seen.setdefault(content_id, "figure")
+        for stray in sorted(set(raw) - KEYS["figure"]):
+            c.add(where, f"unknown key {stray}")
+        item = str(raw.get("item", "") or "").strip()
+        hero = str(raw.get("hero", "") or "").strip()
+        if item not in items:
+            c.add(where, f"item {item!r} is not an item of the catalogue")
+        elif items[item].slot != "kit":
+            c.add(where, f"{item} is not a kit - only kits are figures")
+        if hero not in heroes:
+            c.add(where, f"hero {hero!r} is not a hero of the catalogue")
+        if (item, hero) in pairs:
+            c.add(where, f"a second figure of {item} for {hero}")
+        pairs.add((item, hero))
+        parsed.figures.append(
+            ParsedFigure(content_id, item, hero, _art(where, raw, "figure", "", c))
+        )
+    for item in (r for r in items.values() if r.slot == "kit"):
+        for hero in heroes:
+            if (item.content_id, hero) not in pairs:
+                c.add(path, f"kit {item.content_id} has no [[figure]] for {hero}")
 
 
 @dataclass

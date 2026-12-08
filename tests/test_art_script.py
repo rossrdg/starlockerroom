@@ -1,0 +1,338 @@
+"""Slice 7 (kits as figures), behaviours 13-22: scripts/art.py.
+
+No database and no Django: the script works on a copy of the repository layout
+in a temporary folder. The final checks (check_images and load_content --check)
+are replaced where a test is about something else, and tested on their own.
+"""
+
+from __future__ import annotations
+
+import shutil
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import art  # noqa: E402
+import check_images  # noqa: E402
+
+REAL_FINAL_CHECKS = art.final_checks
+MAGENTA = (255, 0, 255)
+SKIN = (230, 160, 140)
+RED_KIT = (200, 30, 40)
+CHEEK = (240, 150, 160)
+
+
+def figure(size=(768, 1024), *, shift=0, background=MAGENTA, colour=(40, 150, 70)) -> Image.Image:
+    """A stand-in for a hero: head, body and two legs, on ``background``."""
+    w, _h = size
+    k = w / 768
+    image = Image.new("RGBA", size, (*background, 255) if background else (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+
+    def box(x0, y0, x1, y1, fill):
+        draw.rectangle([(x0 + shift) * k, y0 * k, (x1 + shift) * k, y1 * k], fill=(*fill, 255))
+
+    box(330, 80, 450, 380, SKIN)  # head
+    box(300, 390, 480, 700, colour)  # body
+    box(320, 700, 380, 960, colour)  # left leg
+    box(400, 700, 460, 960, colour)  # right leg
+    return image
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch) -> Path:
+    """static/ with both heroes as models, data/rewards.toml from the real one."""
+    (tmp_path / "data").mkdir()
+    shutil.copy(ROOT / "data" / "rewards.toml", tmp_path / "data" / "rewards.toml")
+    for hero in ("hero-1", "hero-2"):
+        path = tmp_path / "static" / "avatar" / f"{hero}.webp"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        figure(background=None).save(path, "WEBP")
+    monkeypatch.setattr(art, "final_checks", lambda root: [])
+    return tmp_path
+
+
+def source(tmp_path: Path, name: str, image: Image.Image) -> str:
+    path = tmp_path / name
+    image.convert("RGB").save(path)
+    return str(path)
+
+
+def catalogue(repo: Path) -> dict:
+    return tomllib.loads((repo / "data" / "rewards.toml").read_text(encoding="utf-8"))
+
+
+# --- 13: magenta out, everything else in -------------------------------------------
+
+
+def test_magenta_goes_and_skin_red_and_cheeks_stay() -> None:
+    image = Image.new("RGB", (5, 1))
+    for x, colour in enumerate([MAGENTA, SKIN, RED_KIT, CHEEK, (255, 255, 255)]):
+        image.putpixel((x, 0), colour)
+    keyed = art.key_out_magenta(image)
+    assert keyed.getpixel((0, 0))[3] == 0
+    for x, colour in enumerate([SKIN, RED_KIT, CHEEK, (255, 255, 255)], start=1):
+        assert keyed.getpixel((x, 0)) == (*colour, 255)
+
+
+def test_an_edge_pixel_loses_its_magenta() -> None:
+    green = (40, 150, 70)
+    half = tuple(round((a + b) / 2) for a, b in zip(green, MAGENTA, strict=True))
+    image = Image.new("RGB", (1, 1), half)
+    r, _g, b, a = art.key_out_magenta(image).getpixel((0, 0))
+    assert 0 < a < 255
+    assert r < 120 and b < 140  # no pink halo
+
+
+def test_a_transparent_picture_is_kept_as_it_is() -> None:
+    image = figure(background=None)
+    assert art.key_out_magenta(image).tobytes() == image.tobytes()
+
+
+# --- 14: size, ratio, budget -------------------------------------------------------
+
+
+def test_a_bigger_picture_of_the_same_ratio_is_scaled(tmp_path: Path) -> None:
+    path = source(tmp_path, "big.png", figure((864, 1152)))
+    prepared = art.prepare(Path(path), art.LAYER)
+    assert prepared.size == (768, 1024)
+    assert prepared.getpixel((5, 5))[3] == 0
+
+
+@pytest.mark.parametrize(
+    ("size", "target"), [((1024, 1024), (768, 1024)), ((600, 800), (512, 512))]
+)
+def test_a_wrong_ratio_is_refused(tmp_path: Path, size, target) -> None:
+    path = source(tmp_path, "wrong.png", Image.new("RGB", size, MAGENTA))
+    with pytest.raises(art.ArtError, match="ще се изкриви"):
+        art.prepare(Path(path), target)
+
+
+def test_the_file_fits_the_budget() -> None:
+    data = art.encode(figure(background=None), art.BUDGET["avatar"])
+    assert len(data) <= art.BUDGET["avatar"]
+
+
+# --- 15: the figure stands where the model stands ------------------------------------
+
+
+def test_a_figure_that_stands_like_the_model_passes(tmp_path: Path, repo: Path) -> None:
+    model = repo / "static" / "avatar" / "hero-1.webp"
+    assert art.check_stance(figure(shift=5, background=None), model, "x") is None
+
+
+def test_a_moved_figure_is_refused_with_how_far(repo: Path) -> None:
+    model = repo / "static" / "avatar" / "hero-1.webp"
+    problem = art.check_stance(figure(shift=30, background=None), model, "kit-x за hero-1")
+    assert problem is not None
+    assert "средата с +30 px" in problem
+
+
+def test_without_a_model_there_is_nothing_to_compare(tmp_path: Path) -> None:
+    assert art.check_stance(figure(background=None), tmp_path / "none.webp", "x") is None
+
+
+# --- 16-17: kit ------------------------------------------------------------------------
+
+
+def test_a_new_kit_is_two_files_and_three_blocks(tmp_path: Path, repo: Path, capsys) -> None:
+    before = (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+    one = source(tmp_path, "blue1.png", figure((864, 1152)))
+    two = source(tmp_path, "blue2.png", figure((864, 1152), shift=4))
+    code = art.main(
+        ["kit", "kit-blue", "--name", "Син екип", "--level", "6", f"hero-1={one}", f"hero-2={two}"],
+        root=repo,
+    )
+    assert code == 0, capsys.readouterr().err
+    for hero in ("hero-1", "hero-2"):
+        path = repo / "static" / "avatar" / "figures" / f"kit-blue-{hero}.webp"
+        with Image.open(path) as written:
+            assert (written.size, written.format) == ((768, 1024), "WEBP")
+
+    after = (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+    assert after.startswith(before)
+    assert b"\r\n" not in (repo / "data" / "rewards.toml").read_bytes()
+    data = catalogue(repo)
+    kit = next(item for item in data["item"] if item["id"] == "kit-blue")
+    assert kit == {
+        "id": "kit-blue",
+        "slot": "kit",
+        "name": "Син екип",
+        "unlock": {"kind": "level", "n": 6},
+    }
+    figures = [f for f in data["figure"] if f["item"] == "kit-blue"]
+    assert [(f["id"], f["hero"]) for f in figures] == [
+        ("kit-blue-hero-1", "hero-1"),
+        ("kit-blue-hero-2", "hero-2"),
+    ]
+    assert {f["art_checked_by"] for f in figures} == {""}  # 19: never checked
+    assert {f["art_hash"] for f in figures} == {""}
+    assert check_images.check_static(repo / "static") == []
+
+
+def test_a_kit_needs_a_figure_for_every_hero(tmp_path: Path, repo: Path) -> None:
+    one = source(tmp_path, "blue1.png", figure())
+    code = art.main(
+        ["kit", "kit-blue", "--name", "Син", "--level", "6", f"hero-1={one}"], root=repo
+    )
+    assert code == 1
+    assert not (repo / "static" / "avatar" / "figures").exists()
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (["--level", "6"], "нужни са --name и --level"),
+        (["--name", "Син"], "нужни са --name и --level"),
+        (["--name", "Син екип 2", "--level", "6"], "без цифри"),
+        (["--name", 'Син "екип"', "--level", "6"], "без кавички"),
+    ],
+)
+def test_a_new_kit_needs_a_good_name_and_a_level(
+    tmp_path: Path, repo: Path, capsys, extra, message
+) -> None:
+    one = source(tmp_path, "a.png", figure())
+    two = source(tmp_path, "b.png", figure())
+    code = art.main(["kit", "kit-blue", *extra, f"hero-1={one}", f"hero-2={two}"], root=repo)
+    assert code == 1
+    assert message in capsys.readouterr().err
+
+
+def test_a_kit_already_in_the_catalogue_only_gets_its_files(tmp_path: Path, repo: Path) -> None:
+    before = (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+    one = source(tmp_path, "a.png", figure())
+    two = source(tmp_path, "b.png", figure())
+    assert art.main(["kit", "kit-green", f"hero-1={one}", f"hero-2={two}"], root=repo) == 0
+    assert (repo / "data" / "rewards.toml").read_text(encoding="utf-8") == before
+    assert (repo / "static" / "avatar" / "figures" / "kit-green-hero-2.webp").is_file()
+    # Its name and level are changed in rewards.toml, not here.
+    code = art.main(
+        ["kit", "kit-green", "--name", "Друг", f"hero-1={one}", f"hero-2={two}", "--replace"],
+        root=repo,
+    )
+    assert code == 1
+
+
+def test_an_existing_file_is_replaced_only_when_asked(tmp_path: Path, repo: Path, capsys) -> None:
+    one = source(tmp_path, "a.png", figure())
+    two = source(tmp_path, "b.png", figure())
+    args = ["kit", "kit-green", f"hero-1={one}", f"hero-2={two}"]
+    assert art.main(args, root=repo) == 0
+    path = repo / "static" / "avatar" / "figures" / "kit-green-hero-1.webp"
+    first = path.read_bytes()
+    redder = source(tmp_path, "c.png", figure(colour=RED_KIT))
+    other = ["kit", "kit-green", f"hero-1={redder}", f"hero-2={two}"]
+    assert art.main(other, root=repo) == 1
+    assert "--replace" in capsys.readouterr().err
+    assert path.read_bytes() == first
+    assert art.main([*other, "--replace"], root=repo) == 0
+    assert path.read_bytes() != first
+
+
+def test_a_figure_out_of_place_stops_the_whole_kit(tmp_path: Path, repo: Path, capsys) -> None:
+    one = source(tmp_path, "a.png", figure())
+    moved = source(tmp_path, "b.png", figure(shift=40))
+    code = art.main(
+        ["kit", "kit-blue", "--name", "Син", "--level", "6", f"hero-1={one}", f"hero-2={moved}"],
+        root=repo,
+    )
+    assert code == 1
+    assert "не стои като образеца" in capsys.readouterr().err
+    assert not list((repo / "static" / "avatar").glob("figures/*.webp"))
+    assert "kit-blue" not in (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+
+
+# --- 18: hero, layer, sticker ----------------------------------------------------------
+
+
+def test_a_layer_goes_where_the_catalogue_says(tmp_path: Path, repo: Path) -> None:
+    boots = source(tmp_path, "boots.png", figure())
+    assert art.main(["layer", "boots-gold", boots], root=repo) == 0
+    assert (repo / "static" / "avatar" / "boots-gold.webp").is_file()
+    background = Image.new("RGB", (768, 1024), (30, 90, 50))
+    pitch = source(tmp_path, "pitch.png", background)
+    assert art.main(["layer", "bg-training", pitch], root=repo) == 0
+    with Image.open(repo / "static" / "avatar" / "backgrounds" / "bg-training.webp") as written:
+        assert written.mode == "RGBA" or written.getextrema()
+    assert check_images.check_static(repo / "static") == []
+
+
+def test_a_sticker_is_square(tmp_path: Path, repo: Path) -> None:
+    square = Image.new("RGB", (1024, 1024), MAGENTA)
+    ImageDraw.Draw(square).ellipse([200, 200, 800, 800], fill=(250, 200, 40))
+    path = source(tmp_path, "spark.png", square)
+    assert art.main(["sticker", "sticker-spark", path], root=repo) == 0
+    with Image.open(repo / "static" / "stickers" / "sticker-spark.webp") as written:
+        assert written.size == (512, 512)
+
+
+def test_a_hero_is_compared_with_the_other_hero(tmp_path: Path, repo: Path, capsys) -> None:
+    moved = source(tmp_path, "h.png", figure(shift=40))
+    assert art.main(["hero", "hero-2", moved, "--replace"], root=repo) == 1
+    assert "образеца hero-1.webp" in capsys.readouterr().err
+    good = source(tmp_path, "g.png", figure(shift=3))
+    assert art.main(["hero", "hero-2", good, "--replace"], root=repo) == 0
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["layer", "kit-green", "x.png"],  # a kit is figures
+        ["layer", "sticker-spark", "x.png"],
+        ["sticker", "boots-gold", "x.png"],
+        ["hero", "hero-9", "x.png"],
+    ],
+)
+def test_the_wrong_kind_is_refused(repo: Path, capsys, args) -> None:
+    assert art.main(args, root=repo) == 1
+    assert "не е" in capsys.readouterr().err
+
+
+# --- 20: the final checks undo the run -----------------------------------------------
+
+
+def test_failing_checks_take_everything_back(
+    tmp_path: Path, repo: Path, monkeypatch, capsys
+) -> None:
+    before = (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+    monkeypatch.setattr(art, "final_checks", lambda root: ["load_content --check: нещо"])
+    one = source(tmp_path, "a.png", figure())
+    two = source(tmp_path, "b.png", figure())
+    code = art.main(
+        ["kit", "kit-blue", "--name", "Син", "--level", "6", f"hero-1={one}", f"hero-2={two}"],
+        root=repo,
+    )
+    assert code == 1
+    assert "Нищо от това пускане не остана." in capsys.readouterr().err
+    assert (repo / "data" / "rewards.toml").read_text(encoding="utf-8") == before
+    assert not list((repo / "static").rglob("kit-blue-*"))
+
+
+def test_the_final_checks_find_a_bad_file(repo: Path, monkeypatch) -> None:
+    import subprocess
+
+    calls = []
+
+    class Done:
+        returncode = 1
+        stderr = "1 problem(s)"
+        stdout = ""
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return Done()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    Image.new("RGB", (10, 10)).save(repo / "static" / "avatar" / "small.webp", "WEBP")
+    problems = REAL_FINAL_CHECKS(repo)
+    assert any("768x1024" in p for p in problems)
+    assert any(p.startswith("load_content --check") for p in problems)
+    command, kwargs = calls[0]
+    assert command[1:] == ["manage.py", "load_content", "--check"]
+    assert kwargs["encoding"] == "utf-8"  # 21: explicit, also on Windows

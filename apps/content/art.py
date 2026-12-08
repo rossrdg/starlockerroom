@@ -22,6 +22,8 @@ def path_of(art: str) -> Path:
 
 def file_hash(art: str) -> str | None:
     """SHA-256 of the file, or None when there is no file (yet)."""
+    if not art:
+        return None
     path = path_of(art)
     try:
         stat = path.stat()
