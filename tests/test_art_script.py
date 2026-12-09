@@ -336,3 +336,33 @@ def test_the_final_checks_find_a_bad_file(repo: Path, monkeypatch) -> None:
     command, kwargs = calls[0]
     assert command[1:] == ["manage.py", "load_content", "--check"]
     assert kwargs["encoding"] == "utf-8"  # 21: explicit, also on Windows
+    # ...and the child writes UTF-8 too: on Windows, to a pipe, it would write cp1252.
+    assert kwargs["env"]["PYTHONUTF8"] == "1"
+    assert kwargs["env"]["PYTHONIOENCODING"] == "utf-8"
+
+
+def test_the_real_check_runs_with_cyrillic_output_in_a_cp1252_world(repo: Path) -> None:
+    """The bug as it happened on Windows: the child's stdout encoding was cp1252.
+
+    PYTHONIOENCODING in the parent's environment stands for the Windows default;
+    the fix must win over it.
+    """
+    import os
+    import subprocess
+
+    shutil.copy(ROOT / "manage.py", repo / "manage.py")
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    probe = subprocess.run(
+        [sys.executable, "-c", "print('проба')"],
+        capture_output=True,
+        env=env,
+        check=False,
+    )
+    assert probe.returncode != 0  # the trap is real: cp1252 cannot print Cyrillic
+
+    os.environ["PYTHONIOENCODING"] = "cp1252"
+    try:
+        problems = REAL_FINAL_CHECKS(ROOT)
+    finally:
+        del os.environ["PYTHONIOENCODING"]
+    assert not [p for p in problems if "UnicodeEncodeError" in p]

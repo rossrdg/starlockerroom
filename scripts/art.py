@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
 import re
 import subprocess
 import sys
@@ -346,9 +347,13 @@ def _pair(text: str) -> tuple[str, str]:
 def final_checks(root: Path) -> list[str]:
     """check_images and load_content --check; the problems, if any."""
     problems = check_images.check_static(root / "static")
+    # The child process must also *write* UTF-8: on Windows a Python whose
+    # output goes to a pipe writes cp1252, which has no Cyrillic, and fails.
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     result = subprocess.run(
         [sys.executable, "manage.py", "load_content", "--check"],
         cwd=root,
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
