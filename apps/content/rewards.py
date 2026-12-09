@@ -11,6 +11,7 @@ The shape (decisions.md, slice 7)::
     [[item]]      id, slot, name, unlock = { kind, n }, art, art_checked_*
     [[sticker]]   id, name, description, unlock = { kind, n }, art, art_checked_*
     [[figure]]    id, item, hero, art, art_checked_*
+    [[default]]   id, slot, name, art, art_checked_*
 
 A hero has no condition - every hero is open from the first day. Items and
 stickers have exactly one. A kit has no picture of its own: it is a whole
@@ -41,7 +42,12 @@ KEYS = {
     "item": {"id", "slot", "name", "unlock", "art", *ART_KEYS},
     "sticker": {"id", "name", "description", "unlock", "art", *ART_KEYS},
     "figure": {"id", "item", "hero", "art", *ART_KEYS},
+    "default": {"id", "slot", "name", "art", *ART_KEYS},
 }
+#: Slots with a default layer, shown while the slot is empty. Only the boots:
+#: the heroes and the kit figures are drawn in socks, so that every pair of
+#: boots lies on socks and nothing peeks out under it (decisions.md, slice 7).
+DEFAULT_SLOTS = ("boots",)
 KIT_KEYS = KEYS["item"] - {"art", *ART_KEYS}
 
 #: The folder under static/ each kind of picture lives in. A background is the
@@ -95,11 +101,22 @@ class ParsedFigure:
     art: ParsedArt
 
 
+@dataclass(frozen=True)
+class ParsedDefault:
+    """What a slot shows while the child has chosen nothing there. Not a reward."""
+
+    content_id: str
+    slot: str
+    name: str
+    art: ParsedArt
+
+
 @dataclass
 class ParsedRewards:
     heroes: list[ParsedHero] = field(default_factory=list)
     rewards: list[ParsedReward] = field(default_factory=list)
     figures: list[ParsedFigure] = field(default_factory=list)
+    defaults: list[ParsedDefault] = field(default_factory=list)
 
     @property
     def items(self) -> list[ParsedReward]:
@@ -114,6 +131,7 @@ class ParsedRewards:
             [(hero.content_id, hero.art) for hero in self.heroes]
             + [(r.content_id, r.art) for r in self.rewards if not is_kit(r.kind, r.slot)]
             + [(figure.content_id, figure.art) for figure in self.figures]
+            + [(default.content_id, default.art) for default in self.defaults]
         )
 
 
@@ -225,7 +243,11 @@ def read_rewards(path: Path, game: Mapping[str, Any]) -> ParsedRewards:
         raise ContentError([f"{path}: not valid TOML: {error}"]) from error
 
     for stray in sorted(set(data) - set(KEYS)):
-        c.add(path, f"unknown section {stray} (only [[hero]], [[item]], [[sticker]], [[figure]])")
+        c.add(
+            path,
+            f"unknown section {stray} "
+            "(only [[hero]], [[item]], [[sticker]], [[figure]], [[default]])",
+        )
 
     seen: dict[str, str] = {}
     for kind in ("hero", "item", "sticker"):
@@ -279,6 +301,7 @@ def read_rewards(path: Path, game: Mapping[str, Any]) -> ParsedRewards:
             )
 
     _figures(path, data, parsed, seen, c)
+    _defaults(path, data, parsed, seen, c)
 
     if not parsed.heroes:
         c.add(path, "at least one [[hero]] is required")
@@ -323,6 +346,35 @@ def _figures(
         for hero in heroes:
             if (item.content_id, hero) not in pairs:
                 c.add(path, f"kit {item.content_id} has no [[figure]] for {hero}")
+
+
+def _defaults(
+    path: Path, data: dict[str, Any], parsed: ParsedRewards, seen: dict[str, str], c: Collector
+) -> None:
+    taken: set[str] = set()
+    for position, raw in enumerate(_entries(str(path), data, "default", c), start=1):
+        content_id = str(raw.get("id", "") or "").strip()
+        where = f"{path} [[default]] {content_id or position}"
+        if not ID.match(content_id) or len(content_id) > 40:
+            c.add(where, "id must be lowercase letters, digits and dashes, up to 40")
+        elif content_id in seen:
+            c.add(where, f"id {content_id} is already used by a {seen[content_id]}")
+        seen.setdefault(content_id, "default")
+        for stray in sorted(set(raw) - KEYS["default"]):
+            if stray == "unlock":
+                c.add(where, "a default has no unlock - it is there from the start")
+            else:
+                c.add(where, f"unknown key {stray}")
+        slot = str(raw.get("slot", "") or "").strip()
+        if slot not in DEFAULT_SLOTS:
+            c.add(where, f"slot must be one of {', '.join(DEFAULT_SLOTS)}, got {slot!r}")
+        elif slot in taken:
+            c.add(where, f"a second default for {slot}")
+        taken.add(slot)
+        name = _text(where, raw, "name", c, required=True)
+        parsed.defaults.append(
+            ParsedDefault(content_id, slot, name, _art(where, raw, "default", slot, c))
+        )
 
 
 @dataclass

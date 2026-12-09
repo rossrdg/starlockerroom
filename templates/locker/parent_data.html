@@ -5,7 +5,7 @@
   <li>{% translate "Герой" %}: <strong>{% if data.chosen.hero %}{% translate "избран" %}{% else %}{% translate "не е избран" %}{% endif %}</strong></li>
   <li>{% translate "Фон" %}: <strong>{% if data.chosen.background %}{{ data.chosen.background.name|default:data.chosen.background.id }}{% else %}-{% endif %}</strong></li>
   <li>{% translate "Екип" %}: <strong>{% if data.chosen.kit %}{{ data.chosen.kit.name|default:data.chosen.kit.id }}{% else %}-{% endif %}</strong></li>
-  <li>{% translate "Обувки" %}: <strong>{% if data.chosen.boots %}{{ data.chosen.boots.name|default:data.chosen.boots.id }}{% else %}-{% endif %}</strong></li>
+  <li>{% translate "Обувки" %}: <strong>{% if data.chosen.boots %}{{ data.chosen.boots.name|default:data.chosen.boots.id }}{% else %}{% translate "основните" %}{% endif %}</strong></li>
   <li>{% translate "Аксесоар" %}: <strong>{% if data.chosen.accessory %}{{ data.chosen.accessory.name|default:data.chosen.accessory.id }}{% else %}-{% endif %}</strong></li>
   <li>{% translate "Отключени стикери" %}: <strong>{{ data.computed.stickers|length }}</strong></li>
   <li>{% translate "Отключени предмети" %}: <strong>{{ data.computed.items|length }}</strong></li>

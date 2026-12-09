@@ -66,11 +66,11 @@ name = "Зелен тренировъчен екип"  # ИМЕ: чернова
 unlock = { kind = "level", n = 3 }
 
 [[item]]
-id = "boots-white"
+id = "boots-black"
 slot = "boots"
-name = "Бели бутонки"  # ИМЕ: чернова
+name = "Черни бутонки"  # ИМЕ: чернова
 unlock = { kind = "level", n = 4 }
-art = "avatar/boots-white.webp"
+art = "avatar/boots-black.webp"
 art_checked_by = ""
 art_checked_on = ""
 art_hash = ""
@@ -307,6 +307,20 @@ name = "Режим на професионалист"  # ИМЕ: чернова
 description = "Петнадесет дни с отчетени навици."
 unlock = { kind = "habits", n = 15 }
 art = "stickers/sticker-pro-routine.webp"
+art_checked_by = ""
+art_checked_on = ""
+art_hash = ""
+
+# --- По подразбиране: какво носи героят, докато слотът е празен -------------
+# Не е награда: без условие, не се брои, не е в албума. Героите и фигурите на
+# екипите са по чорапи; обувките винаги са слой - тези или избраните.
+# Прави се със scripts/art.py boots (разлика с героя по чорапи).
+
+[[default]]
+id = "boots-default"
+slot = "boots"
+name = "Основни бутонки"
+art = "avatar/boots-default.webp"
 art_checked_by = ""
 art_checked_on = ""
 art_hash = ""

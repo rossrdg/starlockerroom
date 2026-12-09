@@ -299,3 +299,23 @@ class Figure(ArtCheckable):
     @property
     def name(self) -> str:
         return self.item.name
+
+
+class DefaultLayer(ArtCheckable):
+    """What a slot shows while the child has chosen nothing there (the boots).
+
+    Not a reward: no condition, not counted, not in the album. The heroes and
+    kit figures are drawn in socks, so boots are always a layer - these, or
+    the ones the child chose (decisions.md, slice 7).
+    """
+
+    content_id = models.CharField(max_length=40, unique=True)
+    slot = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=60)
+
+    class Meta:
+        verbose_name = "предмет по подразбиране"
+        verbose_name_plural = "предмети по подразбиране"
+
+    def __str__(self) -> str:
+        return self.name

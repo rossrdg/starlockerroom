@@ -20,7 +20,7 @@ from PIL import Image
 
 from apps.accounts import services as accounts_services
 from apps.content.loading import EMOJI, ContentError
-from apps.content.models import Figure, Hero, Reward
+from apps.content.models import DefaultLayer, Figure, Hero, Reward
 from apps.content.rewards import read_rewards
 from apps.content.services import check_content, load_content
 from apps.locker.models import Locker
@@ -45,6 +45,10 @@ KIT = '[[item]]\nid = "kit-a"\nslot = "kit"\nname = "Екип"\nunlock = { kind 
 FIGURE = (
     '[[figure]]\nid = "kit-a-hero-a"\nitem = "kit-a"\nhero = "hero-a"\n'
     'art = "avatar/figures/kit-a-hero-a.webp"\n' + ART
+)
+DEFAULT = (
+    '[[default]]\nid = "boots-base"\nslot = "boots"\nname = "Основни"\n'
+    'art = "avatar/boots-base.webp"\n' + ART
 )
 STICKER = (
     '[[sticker]]\nid = "sticker-a"\nname = "Стикер"\ndescription = "Описание."\n'
@@ -406,3 +410,55 @@ def test_a_figure_is_checked_like_any_picture(catalogue, settings, clock) -> Non
     call_command("check_art", "kit-a-hero-a", "--by", "Росен", stdout=StringIO())
     assert Figure.objects.get().art_is_checked
     assert check_content().rewards.unchecked_art == []
+
+
+# --- Defaults (the boots while the slot is empty) ------------------------------------
+
+
+def test_a_default_loads_and_is_not_a_reward(catalogue) -> None:
+    catalogue(HERO, DEFAULT)
+    load_content()
+    default = DefaultLayer.objects.get()
+    assert (default.content_id, default.slot, default.name) == ("boots-base", "boots", "Основни")
+    assert not Reward.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("parts", "message"),
+    [
+        ((HERO, DEFAULT.replace('slot = "boots"', 'slot = "kit"')), "slot must be one of boots"),
+        ((HERO, DEFAULT, DEFAULT.replace('"boots-base"', '"boots-other"')), "a second default"),
+        (
+            (HERO, DEFAULT.replace("name =", 'unlock = { kind = "level", n = 2 }\nname =')),
+            "no unlock",
+        ),
+        (
+            (HERO, DEFAULT.replace("avatar/boots-base", "stickers/boots-base")),
+            "art must be avatar/",
+        ),
+        ((HERO, DEFAULT.replace('id = "boots-base"', 'id = "hero-a"')), "already used"),
+    ],
+)
+def test_a_broken_default_loads_nothing(catalogue, parts, message) -> None:
+    catalogue(*parts)
+    with pytest.raises(ContentError) as error:
+        load_content()
+    assert any(message in problem for problem in error.value.problems), error.value.problems
+
+
+def test_a_default_is_checked_like_any_picture(catalogue, settings, clock) -> None:
+    catalogue(HERO, DEFAULT)
+    out = StringIO()
+    call_command("check_art", "--missing", stdout=out)
+    assert "boots-base: static/avatar/boots-base.webp - липсва" in out.getvalue()
+    webp(settings.ART_DIR / "avatar" / "boots-base.webp", (768, 1024))
+    call_command("check_art", "boots-base", "--by", "Росен", stdout=StringIO())
+    assert DefaultLayer.objects.get().art_is_checked
+
+
+def test_the_real_catalogue_has_default_boots_and_no_white_reward() -> None:
+    parsed = read_rewards(REAL, django_settings.GAME)
+    assert [(d.content_id, d.slot) for d in parsed.defaults] == [("boots-default", "boots")]
+    boots = [r.content_id for r in parsed.items if r.slot == "boots"]
+    assert "boots-white" not in boots
+    assert "boots-black" in boots

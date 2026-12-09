@@ -45,7 +45,12 @@
           <li>
             <label class="check">
               <input type="radio" name="item" value=""{% if slot.empty %} checked{% endif %}>
-              <span>{% translate "Нищо" %}</span>
+              {% if slot.empty_label %}
+                {% if slot.empty_preview %}{% include "locker/avatar.html" with layers=slot.empty_preview small=True %}{% endif %}
+                <span>{{ slot.empty_label }}</span>
+              {% else %}
+                <span>{% translate "Нищо" %}</span>
+              {% endif %}
             </label>
           </li>
           {% for option in slot.options %}
