@@ -30,17 +30,17 @@
 id = "hero-1"
 name = "Герой 1"
 art = "avatar/hero-1.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "2ca6d40dc74a34ebca80b97ed25ebf053efdfc1c43daa116326b85268ce95dbd"
 
 [[hero]]
 id = "hero-2"
 name = "Герой 2"
 art = "avatar/hero-2.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "286b91a9c5cd0bf0e0d06a9d50a770c41e0a42d308b295c8357cef004c1dda6d"
 
 # --- Предмети (поне по един на всяко ниво от 2 до 12) -----------------------
 # Екипът няма собствена картинка: картинките му са фигурите по-долу - героят,
@@ -66,14 +66,14 @@ name = "Зелен тренировъчен екип"  # ИМЕ: чернова
 unlock = { kind = "level", n = 3 }
 
 [[item]]
-id = "boots-white"
+id = "boots-black"
 slot = "boots"
-name = "Бели бутонки"  # ИМЕ: чернова
+name = "Черни бутонки"  # ИМЕ: чернова
 unlock = { kind = "level", n = 4 }
-art = "avatar/boots-white.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art = "avatar/boots-black.webp"
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "96d3f7419a050a2f4cc221351542dd3c39329b89a4fda4117aedd330a5f9a7a6"
 
 [[item]]
 id = "accessory-armband"
@@ -107,9 +107,9 @@ slot = "boots"
 name = "Златни бутонки"  # ИМЕ: чернова
 unlock = { kind = "level", n = 8 }
 art = "avatar/boots-gold.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "cb4e1f8dd3fa1a8ff76c9a76e4a4372967bbf6f9c3486d0086de17ba36282163"
 
 [[item]]
 id = "accessory-gloves"
@@ -133,9 +133,9 @@ slot = "boots"
 name = "Бутонки светкавица"  # ИМЕ: чернова
 unlock = { kind = "level", n = 11 }
 art = "avatar/boots-lightning.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "80f516019a186df398981e4f05b69860225edef881a138415b2619a5a43edbcd"
 
 [[item]]
 id = "bg-final"
@@ -311,6 +311,20 @@ art_checked_by = ""
 art_checked_on = ""
 art_hash = ""
 
+# --- По подразбиране: какво носи героят, докато слотът е празен -------------
+# Не е награда: без условие, не се брои, не е в албума. Героите и фигурите на
+# екипите са по чорапи; обувките винаги са слой - тези или избраните.
+# Прави се със scripts/art.py boots (разлика с героя по чорапи).
+
+[[default]]
+id = "boots-default"
+slot = "boots"
+name = "Основни бутонки"
+art = "avatar/boots-default.webp"
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "1356cd9cc63afb65c8dff4ae605f658d50b8bbf7c06d90654dc5d19fe5144dd4"
+
 # --- Фигури: героят, облечен в екипа (по една за всеки екип и герой) --------
 # Показва се на мястото на героя, когато екипът е облечен. id = <екип>-<герой>.
 
@@ -319,18 +333,18 @@ id = "kit-green-hero-1"
 item = "kit-green"
 hero = "hero-1"
 art = "avatar/figures/kit-green-hero-1.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "1e44732fcac84e32af624a1add62babce2aa3aed04ae32d69cce5c762c0e69d8"
 
 [[figure]]
 id = "kit-green-hero-2"
 item = "kit-green"
 hero = "hero-2"
 art = "avatar/figures/kit-green-hero-2.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-10"
+art_hash = "91cd35b7faf301b3710e66470863f1aaec56eef0c7ac2af835d7ab594bce8823"
 
 [[figure]]
 id = "kit-red-white-hero-1"

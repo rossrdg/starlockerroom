@@ -593,14 +593,14 @@ def test_the_layers_are_background_figure_boots(kid, clock, art_dir) -> None:
     for slot, item in (
         ("background", "bg-training"),
         ("kit", "kit-green"),
-        ("boots", "boots-white"),
+        ("boots", "boots-black"),
     ):
         browser.post(reverse("locker:wear"), {"slot": slot, "item": item})
     avatar = browser.get(reverse("locker:locker")).context["avatar"]
     assert [(layer.name, bool(layer.url)) for layer in avatar] == [
         ("Тренировъчно игрище", False),
         ("Зелен тренировъчен екип", True),
-        ("Бели бутонки", False),
+        ("Черни бутонки", False),
     ]
 
 
@@ -656,3 +656,70 @@ def test_without_a_hero_a_kit_is_a_tile(kid, clock) -> None:
     browser.post(reverse("locker:wear"), {"slot": "kit", "item": "kit-green"})
     avatar = browser.get(reverse("locker:locker")).context["avatar"]
     assert [(layer.url, layer.name) for layer in avatar] == [(None, "Зелен тренировъчен екип")]
+
+
+# --- Default boots: the heroes are in socks, boots are always a layer ----------------
+
+
+def boots_file(art_dir: Path, name: str) -> Path:
+    return art_dir / "avatar" / f"{name}.webp"
+
+
+def test_an_empty_boots_slot_shows_the_default_boots(kid, art_dir) -> None:
+    _child, browser = kid
+    webp(boots_file(art_dir, "boots-default"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [layer.url for layer in avatar] == [
+        "/static/avatar/hero-1.webp",
+        "/static/avatar/boots-default.webp",
+    ]
+
+
+def test_default_boots_without_a_picture_are_no_tile(kid) -> None:
+    _child, browser = kid
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    page = browser.get(reverse("locker:locker"))
+    assert [layer.name for layer in page.context["avatar"]] == ["Герой 1"]
+
+
+def test_chosen_boots_replace_the_default_ones(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 200)  # level 4: the black boots
+    webp(boots_file(art_dir, "boots-default"), (768, 1024))
+    webp(boots_file(art_dir, "boots-black"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "boots", "item": "boots-black"})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    urls = [layer.url for layer in avatar]
+    assert urls == ["/static/avatar/hero-1.webp", "/static/avatar/boots-black.webp"]
+
+
+def test_the_first_boots_choice_is_the_default_not_nothing(kid, art_dir) -> None:
+    _child, browser = kid
+    webp(boots_file(art_dir, "boots-default"), (768, 1024))
+    page = browser.get(reverse("locker:locker"))
+    boots = next(slot for slot in page.context["slots"] if slot["slot"] == "boots")
+    assert boots["empty_label"] == "Основни бутонки"
+    kit = next(slot for slot in page.context["slots"] if slot["slot"] == "kit")
+    assert kit["empty_label"] == ""
+    html = page.content.decode()
+    section = html[html.index("<h2>Обувки</h2>") : html.index("<h2>Аксесоар</h2>")]
+    assert "Основни бутонки" in section
+    assert "Нищо" not in section
+    assert 'value=""' in section
+
+
+def test_the_default_boots_are_not_a_reward(client, kid, clock) -> None:
+    child, _browser = kid
+    give_xp(child, clock, 30)
+    parent_login(client)
+    text = client.get(reverse("accounts:dashboard")).content.decode()
+    assert "предмети 1 от 11" in text
+    exported = json.loads(client.get(reverse("accounts:data-download")).content)
+    section = exported["children"][0]["locker"]
+    assert section["chosen"]["boots"] is None
+    names = {item["id"] for item in section["computed"]["items"]}
+    assert "boots-default" not in names
+    data = client.get(reverse("accounts:data")).content.decode()
+    assert "Обувки: <strong>основните</strong>" in data

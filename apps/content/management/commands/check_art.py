@@ -24,7 +24,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.content import art
 from apps.content.loading import ContentError
-from apps.content.models import Figure, Hero, Reward
+from apps.content.models import DefaultLayer, Figure, Hero, Reward
 from apps.content.rewards import BACKGROUND_FOLDER, FIGURE_FOLDER, STICKER_FOLDER
 from apps.content.services import load_content
 
@@ -102,10 +102,11 @@ class Command(BaseCommand):
         if not content_id or not reviewer:
             raise CommandError('Нужни са id и --by "Име" (или само --missing).')
 
-        entry: Hero | Reward | Figure | None = (
+        entry: Hero | Reward | Figure | DefaultLayer | None = (
             Hero.objects.filter(content_id=content_id).first()
             or Reward.objects.filter(content_id=content_id).exclude(art="").first()
             or Figure.objects.filter(content_id=content_id).first()
+            or DefaultLayer.objects.filter(content_id=content_id).first()
         )
         if entry is None:
             raise CommandError(
@@ -134,10 +135,11 @@ class Command(BaseCommand):
         )
 
     def _missing(self) -> None:
-        entries: list[Hero | Reward | Figure] = [
+        entries: list[Hero | Reward | Figure | DefaultLayer] = [
             *Hero.objects.all(),
             *Reward.objects.exclude(art=""),
             *Figure.objects.select_related("item"),
+            *DefaultLayer.objects.all(),
         ]
         rows = []
         for entry in entries:

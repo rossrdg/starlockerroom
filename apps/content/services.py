@@ -14,7 +14,7 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.content.loading import ContentError, ParsedContent, read_content
-from apps.content.models import Clip, Day, Figure, Habit, Hero, QuizOption, Reward
+from apps.content.models import Clip, Day, DefaultLayer, Figure, Habit, Hero, QuizOption, Reward
 from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, warnings_for
 
 
@@ -137,6 +137,16 @@ def _load_rewards(catalogue: ParsedRewards, report: LoadReport) -> None:
             },
         )
     Figure.objects.exclude(content_id__in=[f.content_id for f in catalogue.figures]).delete()
+
+    DefaultLayer.objects.exclude(content_id__in=[d.content_id for d in catalogue.defaults]).delete()
+    for default in catalogue.defaults:
+        DefaultLayer.objects.filter(slot=default.slot).exclude(
+            content_id=default.content_id
+        ).delete()
+        DefaultLayer.objects.update_or_create(
+            content_id=default.content_id,
+            defaults={"slot": default.slot, "name": default.name, **_art_fields(default.art)},
+        )
 
     report.heroes = len(catalogue.heroes)
     report.items = len(catalogue.items)

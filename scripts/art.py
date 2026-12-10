@@ -4,8 +4,9 @@
         hero-1=син1.png hero-2=син2.png
     uv run --env-file .env python scripts/art.py kit kit-green hero-1=a.png hero-2=b.png
     uv run --env-file .env python scripts/art.py hero hero-1 hero.png
-    uv run --env-file .env python scripts/art.py layer boots-gold boots.png
+    uv run --env-file .env python scripts/art.py layer accessory-gloves gloves.png
     uv run --env-file .env python scripts/art.py sticker sticker-spark spark.png
+    uv run --env-file .env python scripts/art.py boots boots-gold gold.png --socks socks-blue.png
 
 The picture comes either on a flat magenta background (#FF00FF, no shadow -
 docs/art-checklist.md) or already transparent (a PNG with an alpha channel,
@@ -13,6 +14,15 @@ e.g. from Photopea "Remove Background"). The script removes the magenta, scales
 to the exact size (768x1024 for the avatar, 512x512 for stickers), checks that
 a figure stands where the model of its hero stands, and writes a WebP under the
 budget of scripts/check_images.py.
+
+``boots`` takes hero-1 with boots put on by the AI tool (an edit of the same
+picture) and keeps as the layer only what is new at the feet: the difference
+with the hero in socks. With --socks the comparison is against hero-1 in
+brightly coloured socks (blue) - the boots are then an edit of *that* picture.
+Use it always: a white boot on the white sock of static/avatar/hero-1.webp
+has whole areas that do not differ, and they were holes in the layer. A
+picture that is not the same figure (above the knees too different) is
+refused, and so is a --socks picture that does not stand like the model.
 
 ``kit`` with a new id and --name/--level also adds the kit and one [[figure]]
 per hero at the end of data/rewards.toml. With an id already in the catalogue
@@ -40,7 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import check_images
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 LAYER = check_images.LAYER_SIZE
@@ -52,6 +62,15 @@ BUDGET = {"avatar": check_images.CATEGORIES["avatar"].max_bytes,
 #: slice 7). The top is looser: hair differs from figure to figure.
 FEET_AND_CENTRE = 12
 TOP = 40
+
+#: Boots by difference (decisions.md, slice 7). Measured on real pictures: the
+#: same picture moved by 1 px differs in about 2 % above the knees, the same
+#: hero drawn again about 6 %, the other hero about 22 %.
+KNEES = 0.80  # of the figure's height from the top: above it must match
+FEET = 0.86  # below it the boots are taken
+SAME_FIGURE = 0.10  # at most this share of the figure above the knees may differ
+DIFFERENT = 48  # a pixel differs when a channel differs by more than this
+MIN_BOOTS = 800  # pixels; fewer and nothing new was found at the feet
 
 ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAGENTA = (255, 0, 255)
@@ -180,6 +199,95 @@ def check_stance(image: Image.Image, model: Path, label: str) -> str | None:
     return None
 
 
+def _on_grey(image: Image.Image) -> Image.Image:
+    grey = Image.new("RGBA", image.size, (128, 128, 128, 255))
+    grey.alpha_composite(image.convert("RGBA"))
+    return grey.convert("RGB")
+
+
+def _count(mask: Image.Image) -> int:
+    return mask.histogram()[255]
+
+
+def _band(size: tuple[int, int], top: int, bottom: int) -> Image.Image:
+    band = Image.new("L", size, 0)
+    band.paste(255, (0, top, size[0], bottom))
+    return band
+
+
+def _down_from_the_top(found: Image.Image, opaque: Image.Image, feet: int) -> Image.Image:
+    """In every column, everything opaque from the first difference down.
+
+    Below the top edge of a boot there is no sock, only boot. Taking only the
+    pixels that differ left holes where a white boot is as white as the sock
+    of hero-1 - and through them the sock of another figure showed (a green
+    foot under a white boot, on the green kit). So the boot is filled down.
+    """
+    width, height = found.size
+    seen = found.load()
+    solid = opaque.load()
+    out = Image.new("L", found.size, 0)
+    filled = out.load()
+    for x in range(width):
+        top = next((y for y in range(feet, height) if seen[x, y]), None)
+        if top is None:
+            continue
+        for y in range(top, height):
+            if solid[x, y]:
+                filled[x, y] = 255
+    return out
+
+
+def boots_layer(dressed: Image.Image, socks: Image.Image) -> Image.Image:
+    """The boots, as what is new at the feet of ``dressed`` against ``socks``."""
+    there = stance(socks)
+    if there is None:
+        raise ArtError("Героят по чорапи е празна картинка.")
+    height = there.feet - there.top
+    knees = there.top + round(height * KNEES)
+    feet = there.top + round(height * FEET)
+
+    r, g, b = ImageChops.difference(_on_grey(dressed), _on_grey(socks)).split()
+    differs = ImageChops.lighter(ImageChops.lighter(r, g), b).point(
+        lambda v: 255 if v > DIFFERENT else 0
+    )
+    figure = ImageChops.lighter(dressed.getchannel("A"), socks.getchannel("A")).point(
+        lambda a: 255 if a > 128 else 0
+    )
+    above = ImageChops.multiply(figure, _band(dressed.size, 0, knees))
+    changed = _count(ImageChops.multiply(differs, above))
+    share = changed / max(1, _count(above))
+    if share > SAME_FIGURE:
+        raise ArtError(
+            f"Картинката не е наредена с героя: {share:.0%} от фигурата над коленете е "
+            "различна. Обувките се слагат върху същата картинка на героя по чорапи "
+            "(редакция в Gemini), не върху нова."
+        )
+    # Between the knees and the boots are the socks: in an edit of the reference
+    # they stay as they were. Different socks (white where the reference has blue)
+    # mean the boots were put on another picture - and the socks would come into
+    # the layer as a band over every other figure.
+    calves = ImageChops.multiply(figure, _band(dressed.size, knees, feet))
+    share = _count(ImageChops.multiply(differs, calves)) / max(1, _count(calves))
+    if share > SAME_FIGURE:
+        raise ArtError(
+            f"Чорапите над обувките не са като в отправната картинка ({share:.0%} различни). "
+            "Обувките се слагат като редакция точно на нея (с --socks - на синята)."
+        )
+
+    opaque = dressed.getchannel("A").point(lambda a: 255 if a > 128 else 0)
+    mask = ImageChops.multiply(differs, _band(dressed.size, feet, dressed.height))
+    mask = ImageChops.multiply(mask, opaque)
+    mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    mask = _down_from_the_top(mask, opaque, feet)
+    if _count(mask) < MIN_BOOTS:
+        raise ArtError("Под прасците няма нищо ново - на картинката няма обувки.")
+    soft = mask.filter(ImageFilter.GaussianBlur(0.7))
+    layer = dressed.copy()
+    layer.putalpha(ImageChops.multiply(dressed.getchannel("A"), soft))
+    return layer
+
+
 # --- The catalogue -------------------------------------------------------------------
 
 
@@ -188,8 +296,9 @@ class Catalogue:
     path: Path
     heroes: list[str]
     art: dict[str, str]  # id -> art path, for heroes, items with art, stickers, figures
-    kinds: dict[str, str]  # id -> hero / item / sticker / figure
+    kinds: dict[str, str]  # id -> hero / item / sticker / figure / default
     kits: set[str]
+    boots: set[str] = field(default_factory=set)  # boots items and default boots
 
 
 def read_catalogue(root: Path) -> Catalogue:
@@ -198,15 +307,18 @@ def read_catalogue(root: Path) -> Catalogue:
     art: dict[str, str] = {}
     kinds: dict[str, str] = {}
     kits: set[str] = set()
-    for kind in ("hero", "item", "sticker", "figure"):
+    boots: set[str] = set()
+    for kind in ("hero", "item", "sticker", "figure", "default"):
         for entry in data.get(kind, []):
             kinds[entry["id"]] = kind
             if entry.get("art"):
                 art[entry["id"]] = entry["art"]
             if kind == "item" and entry.get("slot") == "kit":
                 kits.add(entry["id"])
+            if kind in ("item", "default") and entry.get("slot") == "boots":
+                boots.add(entry["id"])
     heroes = [entry["id"] for entry in data.get("hero", [])]
-    return Catalogue(path, heroes, art, kinds, kits)
+    return Catalogue(path, heroes, art, kinds, kits, boots)
 
 
 def kit_blocks(kit: str, name: str, level: int, heroes: list[str]) -> str:
@@ -319,9 +431,33 @@ def do_kit(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str
     return done
 
 
+def do_boots(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str]:
+    if args.id not in catalogue.boots or args.id not in catalogue.art:
+        raise ArtError(f"{args.id} не е обувки от каталога (награда или основните).")
+    hero = args.hero or (catalogue.heroes[0] if catalogue.heroes else "")
+    model = run.root / "static" / "avatar" / f"{hero}.webp"
+    if hero not in catalogue.heroes or not model.is_file():
+        raise ArtError(f"Нужен е героят по чорапи static/avatar/{hero}.webp - първо 'art.py hero'.")
+    if args.socks:
+        # The hero in coloured socks: every boot, white ones too, differs from it.
+        socks = prepare(Path(args.socks), LAYER)
+        problem = check_stance(socks, model, f"--socks {Path(args.socks).name}")
+        if problem:
+            raise ArtError(problem)
+    else:
+        socks = Image.open(model).convert("RGBA")
+    dressed = prepare(Path(args.source), LAYER)
+    layer = boots_layer(dressed, socks)
+    art = catalogue.art[args.id]
+    run.write(art, encode(layer, BUDGET["avatar"]))
+    return [f"static/{art}"]
+
+
 def do_single(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str]:
     kind = catalogue.kinds.get(args.id)
     expected = {"hero": "hero", "layer": "item", "sticker": "sticker"}[args.command]
+    if args.command == "layer" and args.id in catalogue.boots:
+        raise ArtError(f"{args.id} е обувки - те се правят с 'art.py boots'.")
     if kind != expected or args.id in catalogue.kits or args.id not in catalogue.art:
         raise ArtError(
             f"{args.id} не е {args.command} от каталога. "
@@ -379,6 +515,14 @@ def parser() -> argparse.ArgumentParser:
         one.add_argument("id")
         one.add_argument("source")
         one.add_argument("--replace", action="store_true")
+    boots = commands.add_parser("boots", help="обувките - разлика с героя по чорапи")
+    boots.add_argument("id")
+    boots.add_argument("source", help="героят по чорапи с обувките, редакция на същата картинка")
+    boots.add_argument("--hero", help="кой герой е на картинката (по подразбиране първият)")
+    boots.add_argument(
+        "--socks", help="героят с ярки цветни чорапи (син) - обувките са редакция на нея"
+    )
+    boots.add_argument("--replace", action="store_true")
     return top
 
 
@@ -387,7 +531,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     run = Run(root, replace=args.replace)
     catalogue = read_catalogue(root)
     try:
-        done = (do_kit if args.command == "kit" else do_single)(args, run, catalogue)
+        handler = {"kit": do_kit, "boots": do_boots}.get(args.command, do_single)
+        done = handler(args, run, catalogue)
         problems = final_checks(root)
         if problems:
             raise ArtError("Проверките не минаха:\n" + "\n".join(problems))

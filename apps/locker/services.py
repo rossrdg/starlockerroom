@@ -18,7 +18,7 @@ from django.templatetags.static import static
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Child
-from apps.content.models import Figure, Hero, Reward
+from apps.content.models import DefaultLayer, Figure, Hero, Reward
 from apps.locker import rules
 from apps.locker.models import Locker
 from apps.locker.rules import Condition, Tally, Unlock
@@ -92,7 +92,7 @@ class Picture:
     unchecked: bool = False
 
 
-def picture(entry: Hero | Reward | Figure) -> Picture:
+def picture(entry: Hero | Reward | Figure | DefaultLayer) -> Picture:
     """The picture of a hero or a reward, if it may be shown.
 
     No file: a tile. A file not checked (or changed since the check): a tile in
@@ -212,9 +212,17 @@ def figure_of(kit: Reward, hero: Hero | None) -> Figure | None:
     return Figure.objects.filter(item=kit, hero=hero).first()
 
 
+def default_for(slot: str) -> DefaultLayer | None:
+    return DefaultLayer.objects.filter(slot=slot).first()
+
+
 def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
     """The avatar bottom to top: background, the hero (or the hero in the kit),
     boots, accessory.
+
+    The hero and the kit figures are in socks: the boots are the chosen ones,
+    or the default boots while the slot is empty - shown only if their picture
+    can be shown, never as a tile (they would be a tile on every avatar).
 
     A worn kit is the whole figure of the hero in it, in the hero's place. If
     that figure cannot be shown, the hero is shown (if it can be) and the kit
@@ -233,7 +241,12 @@ def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
             stack.append(picture(hero))
         if kit is not None:
             stack.append(Picture(kit.name, None))
-    stack.extend(picture(worn[slot]) for slot in ("boots", "accessory") if slot in worn)
+    if "boots" in worn:
+        stack.append(picture(worn["boots"]))
+    elif (boots := default_for("boots")) is not None and picture(boots).url:
+        stack.append(picture(boots))
+    if "accessory" in worn:
+        stack.append(picture(worn["accessory"]))
     return stack
 
 
@@ -270,8 +283,17 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
                     "condition": condition_text(unlock_of(item)),
                 }
             )
+        default = default_for(slot)
         slots.append(
-            {"slot": slot, "label": label, "options": options, "empty": slot not in state.worn}
+            {
+                "slot": slot,
+                "label": label,
+                "options": options,
+                "empty": slot not in state.worn,
+                # The boots: the first choice is the default boots, not "nothing".
+                "empty_label": default.name if default else "",
+                "empty_preview": layers(state.hero, {}) if default else [],
+            }
         )
     album = [
         {
