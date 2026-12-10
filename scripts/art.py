@@ -263,6 +263,17 @@ def boots_layer(dressed: Image.Image, socks: Image.Image) -> Image.Image:
             "различна. Обувките се слагат върху същата картинка на героя по чорапи "
             "(редакция в Gemini), не върху нова."
         )
+    # Between the knees and the boots are the socks: in an edit of the reference
+    # they stay as they were. Different socks (white where the reference has blue)
+    # mean the boots were put on another picture - and the socks would come into
+    # the layer as a band over every other figure.
+    calves = ImageChops.multiply(figure, _band(dressed.size, knees, feet))
+    share = _count(ImageChops.multiply(differs, calves)) / max(1, _count(calves))
+    if share > SAME_FIGURE:
+        raise ArtError(
+            f"Чорапите над обувките не са като в отправната картинка ({share:.0%} различни). "
+            "Обувките се слагат като редакция точно на нея (с --socks - на синята)."
+        )
 
     opaque = dressed.getchannel("A").point(lambda a: 255 if a > 128 else 0)
     mask = ImageChops.multiply(differs, _band(dressed.size, feet, dressed.height))

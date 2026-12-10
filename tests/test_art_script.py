@@ -466,8 +466,8 @@ def socks_figure(colour) -> Image.Image:
     """The hero on magenta with feet (socks) of ``colour`` where the boots will be."""
     image = figure(colour=(245, 245, 245))
     draw = ImageDraw.Draw(image)
-    draw.rectangle([320, 860, 380, 960], fill=(*colour, 255))
-    draw.rectangle([400, 860, 460, 960], fill=(*colour, 255))
+    draw.rectangle([320, 760, 380, 960], fill=(*colour, 255))
+    draw.rectangle([400, 760, 460, 960], fill=(*colour, 255))
     return image
 
 
@@ -507,3 +507,16 @@ def test_boots_on_a_picture_other_than_the_blue_one_are_refused(
     path = source(tmp_path, "other.png", with_boots(figure(shift=40)))
     assert art.main(["boots", "boots-gold", path, "--socks", blue], root=repo) == 1
     assert "не е наредена с героя" in capsys.readouterr().err
+
+
+def test_boots_put_on_the_white_hero_are_refused_against_blue_socks(
+    tmp_path: Path, repo: Path, capsys
+) -> None:
+    """The mistake on Windows: boots made as an edit of the hero in white socks,
+    given with --socks blue. Above the knees the two are the same; the socks differ."""
+    white = (245, 245, 245)
+    blue = source(tmp_path, "blue.png", socks_figure(BLUE))
+    on_white = with_boots(socks_figure(white), colour=white)
+    path = source(tmp_path, "white.png", on_white)
+    assert art.main(["boots", "boots-default", path, "--socks", blue], root=repo) == 1
+    assert "Чорапите над обувките не са като в отправната картинка" in capsys.readouterr().err
