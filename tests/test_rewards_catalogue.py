@@ -46,6 +46,14 @@ FIGURE = (
     '[[figure]]\nid = "kit-a-hero-a"\nitem = "kit-a"\nhero = "hero-a"\n'
     'art = "avatar/figures/kit-a-hero-a.webp"\n' + ART
 )
+ACCESSORY = (
+    '[[item]]\nid = "acc-a"\nslot = "accessory"\nname = "Лента"\n'
+    'unlock = { kind = "level", n = 5 }\n'
+)
+ACCESSORY_FIGURE = (
+    '[[figure]]\nid = "acc-a-hero-a"\nitem = "acc-a"\nhero = "hero-a"\n'
+    'art = "avatar/accessories/acc-a-hero-a.webp"\n' + ART
+)
 DEFAULT = (
     '[[default]]\nid = "boots-base"\nslot = "boots"\nname = "Основни"\n'
     'art = "avatar/boots-base.webp"\n' + ART
@@ -226,10 +234,10 @@ def test_the_real_catalogue_follows_the_rules() -> None:
     items = parsed.items
     assert {item.unlock_kind for item in items} == {"level"}
     assert {item.unlock_n for item in items} == set(range(2, 13))
-    kits = [item.content_id for item in items if item.slot == "kit"]
+    pictured = [item.content_id for item in items if item.slot in ("kit", "accessory")]
     heroes = [hero.content_id for hero in parsed.heroes]
     assert sorted((f.item, f.hero) for f in parsed.figures) == sorted(
-        (kit, hero) for kit in kits for hero in heroes
+        (item, hero) for item in pictured for hero in heroes
     )
     assert all(f.content_id == f"{f.item}-{f.hero}" for f in parsed.figures)
 
@@ -240,7 +248,7 @@ def test_the_first_catalogue_is_the_one_decided() -> None:
         ("hero-1", "avatar/hero-1.webp"),
         ("hero-2", "avatar/hero-2.webp"),
     ]
-    assert len(parsed.figures) == 6  # 3 kits x 2 heroes
+    assert len(parsed.figures) == 10  # (3 kits + 2 accessories) x 2 heroes
     stickers = {(s.unlock_kind, s.unlock_n) for s in parsed.stickers}
     assert len(parsed.stickers) == 16
     assert stickers == {
@@ -253,7 +261,7 @@ def test_the_first_catalogue_is_the_one_decided() -> None:
 
 def test_the_real_catalogue_loads() -> None:
     load_content()
-    assert (Hero.objects.count(), Reward.objects.count(), Figure.objects.count()) == (2, 27, 6)
+    assert (Hero.objects.count(), Reward.objects.count(), Figure.objects.count()) == (2, 27, 10)
 
 
 # --- 8-12: check_art -------------------------------------------------------------------
@@ -376,7 +384,7 @@ def test_a_kit_is_its_figures(catalogue) -> None:
         ),
         (
             (HERO, ITEM, FIGURE.replace('item = "kit-a"', 'item = "boots-a"')),
-            "only kits are figures",
+            "only those have figures",
         ),
         ((HERO, KIT, FIGURE.replace('item = "kit-a"', 'item = "kit-z"')), "is not an item"),
         ((HERO, KIT, FIGURE.replace('hero = "hero-a"', 'hero = "hero-z"')), "is not a hero"),
@@ -462,3 +470,93 @@ def test_the_real_catalogue_has_default_boots_and_no_white_reward() -> None:
     boots = [r.content_id for r in parsed.items if r.slot == "boots"]
     assert "boots-white" not in boots
     assert "boots-black" in boots
+
+
+# --- Accessories: one [[figure]] per hero, in avatar/accessories/ --------------------
+
+
+def test_an_accessory_is_its_figures(catalogue) -> None:
+    catalogue(HERO, ACCESSORY, ACCESSORY_FIGURE)
+    load_content()
+    figure = Figure.objects.get()
+    assert (figure.item.content_id, figure.hero.content_id) == ("acc-a", "hero-a")
+    assert figure.art == "avatar/accessories/acc-a-hero-a.webp"
+    assert Reward.objects.get(content_id="acc-a").art == ""
+
+
+@pytest.mark.parametrize(
+    ("parts", "message"),
+    [
+        (
+            (HERO, ACCESSORY.replace("n = 5 }\n", 'n = 5 }\nart = "avatar/acc-a.webp"\n' + ART)),
+            "the accessory has no art of its own",
+        ),
+        ((HERO, ACCESSORY), "accessory acc-a has no [[figure]] for hero-a"),
+        (
+            (HERO, ACCESSORY, ACCESSORY_FIGURE.replace("avatar/accessories/", "avatar/figures/")),
+            "art must be avatar/accessories/",
+        ),
+        ((HERO, KIT, FIGURE.replace("avatar/figures/", "avatar/accessories/")), "art must be"),
+        (
+            (HERO, BACKGROUND, ACCESSORY_FIGURE.replace('item = "acc-a"', 'item = "bg-a"')),
+            "only those have figures",
+        ),
+        (
+            (HERO, STICKER, ACCESSORY_FIGURE.replace('item = "acc-a"', 'item = "sticker-a"')),
+            "is not an item",
+        ),
+    ],
+)
+def test_a_broken_accessory_loads_nothing(catalogue, parts, message) -> None:
+    catalogue(*parts)
+    with pytest.raises(ContentError) as error:
+        load_content()
+    assert any(message in problem for problem in error.value.problems), error.value.problems
+    assert not Reward.objects.exists()
+
+
+def test_an_accessory_is_checked_by_its_figures(catalogue, settings, clock) -> None:
+    catalogue(HERO, ACCESSORY, ACCESSORY_FIGURE)
+    webp(settings.ART_DIR / "avatar" / "accessories" / "acc-a-hero-a.webp", (768, 1024))
+    out = StringIO()
+    call_command("check_art", "--missing", stdout=out)
+    text = out.getvalue()
+    assert "acc-a-hero-a: static/avatar/accessories/acc-a-hero-a.webp - не е проверена" in text
+    assert "само аксесоарът, на мястото си върху този герой" in text
+    assert "acc-a:" not in text
+    with pytest.raises(CommandError, match="аксесоарът се проверяват по фигурите си"):
+        call_command("check_art", "acc-a", "--by", "Росен")
+    call_command("check_art", "acc-a-hero-a", "--by", "Росен", stdout=StringIO())
+    assert Figure.objects.get().art_is_checked
+
+
+def test_the_real_accessories_are_drawn_per_hero() -> None:
+    parsed = read_rewards(REAL, django_settings.GAME)
+    accessories = [i.content_id for i in parsed.items if i.slot == "accessory"]
+    assert accessories == ["accessory-armband", "accessory-gloves"]
+    assert all(not i.art.art for i in parsed.items if i.slot == "accessory")
+    assert sorted(f.art.art for f in parsed.figures if f.item in accessories) == [
+        f"avatar/accessories/{item}-{hero}.webp"
+        for item in accessories
+        for hero in ("hero-1", "hero-2")
+    ]
+    assert all(
+        not (f.art.art_checked_by or f.art.art_hash)
+        for f in parsed.figures
+        if f.item in accessories
+    )
+
+
+def test_the_missing_list_has_the_four_accessory_pictures(settings, tmp_path) -> None:
+    settings.ART_DIR = tmp_path / "static"  # the real catalogue, no pictures yet
+    load_content()
+    out = StringIO()
+    call_command("check_art", "--missing", stdout=out)
+    lines = [line for line in out.getvalue().splitlines() if line.startswith("accessory-")]
+    assert [line.split(":")[0] for line in lines] == [
+        "accessory-armband-hero-1",
+        "accessory-armband-hero-2",
+        "accessory-gloves-hero-1",
+        "accessory-gloves-hero-2",
+    ]
+    assert all("(768x1024, прозрачен фон, само аксесоарът" in line for line in lines)

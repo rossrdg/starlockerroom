@@ -206,10 +206,11 @@ def standing(child: Child, now: dt.datetime) -> Standing:
     return Standing(counts, rewards, unlocked, heroes, hero, worn)
 
 
-def figure_of(kit: Reward, hero: Hero | None) -> Figure | None:
+def figure_of(item: Reward, hero: Hero | None) -> Figure | None:
+    """The picture of a kit or an accessory for this hero."""
     if hero is None:
         return None
-    return Figure.objects.filter(item=kit, hero=hero).first()
+    return Figure.objects.filter(item=item, hero=hero).first()
 
 
 def default_for(slot: str) -> DefaultLayer | None:
@@ -228,6 +229,10 @@ def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
     that figure cannot be shown, the hero is shown (if it can be) and the kit
     is a tile with its name. A hero whose picture cannot be shown is left out -
     never a tile with its name. Other items without a picture are tiles.
+
+    An accessory is drawn for each hero: the layer of *this* hero, on top -
+    never another hero's (the sleeves differ). No such layer that can be shown:
+    a tile with its name, and the rest of the avatar as it is.
     """
     stack: list[Picture] = []
     if "background" in worn:
@@ -245,8 +250,9 @@ def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
         stack.append(picture(worn["boots"]))
     elif (boots := default_for("boots")) is not None and picture(boots).url:
         stack.append(picture(boots))
-    if "accessory" in worn:
-        stack.append(picture(worn["accessory"]))
+    if (accessory := worn.get("accessory")) is not None:
+        drawn = figure_of(accessory, hero)
+        stack.append(picture(drawn) if drawn is not None else Picture(accessory.name, None))
     return stack
 
 

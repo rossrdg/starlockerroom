@@ -4,9 +4,13 @@
         hero-1=син1.png hero-2=син2.png
     uv run --env-file .env python scripts/art.py kit kit-green hero-1=a.png hero-2=b.png
     uv run --env-file .env python scripts/art.py hero hero-1 hero.png
-    uv run --env-file .env python scripts/art.py layer accessory-gloves gloves.png
+    uv run --env-file .env python scripts/art.py layer bg-training pitch.png
     uv run --env-file .env python scripts/art.py sticker sticker-spark spark.png
     uv run --env-file .env python scripts/art.py boots boots-gold gold.png --socks socks-blue.png
+    uv run --env-file .env python scripts/art.py accessory accessory-armband \\
+        hero-1=lenta1.png hero-2=lenta2.png
+    uv run --env-file .env python scripts/art.py accessory accessory-gloves \\
+        hero-1=gloves.png --all-heroes
 
 The picture comes either on a flat magenta background (#FF00FF, no shadow -
 docs/art-checklist.md) or already transparent (a PNG with an alpha channel,
@@ -23,6 +27,16 @@ Use it always: a white boot on the white sock of static/avatar/hero-1.webp
 has whole areas that do not differ, and they were holes in the layer. A
 picture that is not the same figure (above the knees too different) is
 refused, and so is a --socks picture that does not stand like the model.
+
+``accessory`` takes each hero with the accessory put on by the AI tool (an
+edit of the same picture as static/avatar/<hero>.webp) and keeps as that hero's
+layer only what is new: the difference with the hero, without the small spots
+the tool changes elsewhere, and without magenta left at the edge. A captain's
+armband lies on the sleeve, and the sleeves of the heroes differ - so every
+hero has a layer of its own (decisions.md, accessories). With --all-heroes the
+layer of the one hero given is written for every hero (gloves: bigger than the
+hand, they fit both). A picture that is not an edit of the hero (too much of
+the figure differs) or with nothing new on it is refused.
 
 ``kit`` with a new id and --name/--level also adds the kit and one [[figure]]
 per hero at the end of data/rewards.toml. With an id already in the catalogue
@@ -50,7 +64,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import check_images
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 LAYER = check_images.LAYER_SIZE
@@ -71,6 +85,12 @@ FEET = 0.86  # below it the boots are taken
 SAME_FIGURE = 0.10  # at most this share of the figure above the knees may differ
 DIFFERENT = 48  # a pixel differs when a channel differs by more than this
 MIN_BOOTS = 800  # pixels; fewer and nothing new was found at the feet
+MIN_ACCESSORY = 800  # pixels; fewer and there is no accessory on the picture
+#: A spot that differs and is smaller than this is the AI tool redrawing a
+#: fold or an edge somewhere, not the accessory: it is left out of the layer.
+MIN_PATCH = 200
+#: Pixels of an accessory's outer edge left out where it stands off the hero.
+EDGE = 2
 
 ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAGENTA = (255, 0, 255)
@@ -288,6 +308,101 @@ def boots_layer(dressed: Image.Image, socks: Image.Image) -> Image.Image:
     return layer
 
 
+def _without_small_spots(mask: Image.Image, smallest: int) -> Image.Image:
+    """The mask without its connected spots of fewer than ``smallest`` pixels."""
+    width, height = mask.size
+    seen = mask.load()
+    out = mask.copy()
+    kept = out.load()
+    visited = bytearray(width * height)
+    for start_y in range(height):
+        for start_x in range(width):
+            index = start_y * width + start_x
+            if visited[index] or not seen[start_x, start_y]:
+                continue
+            visited[index] = 1
+            spot = [(start_x, start_y)]
+            todo = [(start_x, start_y)]
+            while todo:
+                x, y = todo.pop()
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= nx < width and 0 <= ny < height:
+                        n = ny * width + nx
+                        if not visited[n] and seen[nx, ny]:
+                            visited[n] = 1
+                            spot.append((nx, ny))
+                            todo.append((nx, ny))
+            if len(spot) < smallest:
+                for x, y in spot:
+                    kept[x, y] = 0
+    return out
+
+
+def _holes_filled(mask: Image.Image) -> Image.Image:
+    """Fill what the mask closes in: a part of the accessory as light as the skin."""
+    framed = Image.new("L", (mask.width + 2, mask.height + 2), 0)
+    framed.paste(mask, (1, 1))
+    ImageDraw.floodfill(framed, (0, 0), 128)
+    outside = framed.crop((1, 1, mask.width + 1, mask.height + 1)).point(
+        lambda v: 255 if v == 128 else 0
+    )
+    return ImageChops.invert(outside)
+
+
+def _without_magenta(layer: Image.Image) -> Image.Image:
+    """No pink on the edge: red and blue both above green is magenta left over.
+
+    Both are lowered by the same amount, so the hue of the accessory stays.
+    Magenta, purple and strong pink are not used in the art (art-checklist).
+    """
+    out = layer.copy()
+    pixels = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = pixels[x, y]
+            if a == 0:
+                continue
+            spill = min(r, b) - g
+            if spill > 0:
+                pixels[x, y] = (r - spill, g, b - spill, a)
+    return out
+
+
+def accessory_layer(dressed: Image.Image, hero: Image.Image) -> Image.Image:
+    """The accessory, as what is new on ``dressed`` against the hero it was put on."""
+    r, g, b = ImageChops.difference(_on_grey(dressed), _on_grey(hero)).split()
+    differs = ImageChops.lighter(ImageChops.lighter(r, g), b).point(
+        lambda v: 255 if v > DIFFERENT else 0
+    )
+    figure = ImageChops.lighter(dressed.getchannel("A"), hero.getchannel("A")).point(
+        lambda a: 255 if a > 128 else 0
+    )
+    share = _count(ImageChops.multiply(differs, figure)) / max(1, _count(figure))
+    if share > SAME_FIGURE:
+        raise ArtError(
+            f"Картинката не е наредена с героя: {share:.0%} от фигурата е различна. "
+            "Аксесоарът се слага върху същата картинка на героя (редакция в Gemini), "
+            "не върху нова."
+        )
+    opaque = dressed.getchannel("A").point(lambda a: 255 if a > 128 else 0)
+    # Where the accessory stands out of the hero (a band thicker than the sleeve),
+    # its outer edge was drawn on magenta and keeps a salmon tint whatever the
+    # keying does: off the hero, the outermost pixels are left out.
+    on_hero = hero.getchannel("A").point(lambda a: 255 if a > 128 else 0)
+    inner = opaque.filter(ImageFilter.MinFilter(EDGE * 2 + 1))
+    allowed = ImageChops.lighter(ImageChops.multiply(on_hero, opaque), inner)
+    mask = ImageChops.multiply(differs, opaque)
+    mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    mask = _without_small_spots(mask, MIN_PATCH)
+    mask = ImageChops.multiply(_holes_filled(mask), allowed)
+    if _count(mask) < MIN_ACCESSORY:
+        raise ArtError("На картинката няма нищо ново спрямо героя - няма аксесоар.")
+    soft = mask.filter(ImageFilter.GaussianBlur(0.7))
+    layer = dressed.copy()
+    layer.putalpha(ImageChops.multiply(dressed.getchannel("A"), soft))
+    return _without_magenta(layer)
+
+
 # --- The catalogue -------------------------------------------------------------------
 
 
@@ -299,6 +414,9 @@ class Catalogue:
     kinds: dict[str, str]  # id -> hero / item / sticker / figure / default
     kits: set[str]
     boots: set[str] = field(default_factory=set)  # boots items and default boots
+    accessories: set[str] = field(default_factory=set)
+    #: (item, hero) -> the art path of its [[figure]]
+    figures: dict[tuple[str, str], str] = field(default_factory=dict)
 
 
 def read_catalogue(root: Path) -> Catalogue:
@@ -308,6 +426,8 @@ def read_catalogue(root: Path) -> Catalogue:
     kinds: dict[str, str] = {}
     kits: set[str] = set()
     boots: set[str] = set()
+    accessories: set[str] = set()
+    figures: dict[tuple[str, str], str] = {}
     for kind in ("hero", "item", "sticker", "figure", "default"):
         for entry in data.get(kind, []):
             kinds[entry["id"]] = kind
@@ -317,8 +437,12 @@ def read_catalogue(root: Path) -> Catalogue:
                 kits.add(entry["id"])
             if kind in ("item", "default") and entry.get("slot") == "boots":
                 boots.add(entry["id"])
+            if kind == "item" and entry.get("slot") == "accessory":
+                accessories.add(entry["id"])
+            if kind == "figure" and entry.get("art"):
+                figures[(entry.get("item", ""), entry.get("hero", ""))] = entry["art"]
     heroes = [entry["id"] for entry in data.get("hero", [])]
-    return Catalogue(path, heroes, art, kinds, kits, boots)
+    return Catalogue(path, heroes, art, kinds, kits, boots, accessories, figures)
 
 
 def kit_blocks(kit: str, name: str, level: int, heroes: list[str]) -> str:
@@ -453,11 +577,49 @@ def do_boots(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[s
     return [f"static/{art}"]
 
 
+def do_accessory(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str]:
+    item = args.id
+    if item not in catalogue.accessories:
+        raise ArtError(f"{item} не е аксесоар от каталога.")
+    pairs = dict(_pair(text) for text in args.pictures)
+    for hero in pairs:
+        if hero not in catalogue.heroes:
+            raise ArtError(f"{hero} не е герой от каталога ({', '.join(catalogue.heroes)}).")
+    if args.all_heroes and len(pairs) != 1:
+        raise ArtError(
+            "С --all-heroes се дава една картинка - на героя, върху когото е сложен "
+            "аксесоарът (например hero-1=ръкавици.png)."
+        )
+    targets = catalogue.heroes if args.all_heroes else list(pairs)
+    for hero in targets:
+        if (item, hero) not in catalogue.figures:
+            raise ArtError(f"В rewards.toml няма [[figure]] {item}-{hero}.")
+    layers: dict[str, bytes] = {}
+    for hero, source in pairs.items():
+        model = run.root / "static" / "avatar" / f"{hero}.webp"
+        if not model.is_file():
+            raise ArtError(f"Нужен е героят static/avatar/{hero}.webp - първо 'art.py hero'.")
+        dressed = prepare(Path(source), LAYER)
+        problem = check_stance(dressed, model, f"{item} за {hero}")
+        if problem:
+            raise ArtError(problem)
+        layer = accessory_layer(dressed, Image.open(model).convert("RGBA"))
+        layers[hero] = encode(layer, BUDGET["avatar"])
+    done = []
+    for hero in targets:
+        art = catalogue.figures[(item, hero)]
+        run.write(art, layers[hero] if hero in layers else next(iter(layers.values())))
+        done.append(f"static/{art}")
+    return done
+
+
 def do_single(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str]:
     kind = catalogue.kinds.get(args.id)
     expected = {"hero": "hero", "layer": "item", "sticker": "sticker"}[args.command]
     if args.command == "layer" and args.id in catalogue.boots:
         raise ArtError(f"{args.id} е обувки - те се правят с 'art.py boots'.")
+    if args.command == "layer" and args.id in catalogue.accessories:
+        raise ArtError(f"{args.id} е аксесоар - прави се с 'art.py accessory', по герой.")
     if kind != expected or args.id in catalogue.kits or args.id not in catalogue.art:
         raise ArtError(
             f"{args.id} не е {args.command} от каталога. "
@@ -523,6 +685,19 @@ def parser() -> argparse.ArgumentParser:
         "--socks", help="героят с ярки цветни чорапи (син) - обувките са редакция на нея"
     )
     boots.add_argument("--replace", action="store_true")
+    accessory = commands.add_parser(
+        "accessory", help="аксесоар - разлика с героя, по слой за всеки герой"
+    )
+    accessory.add_argument("id")
+    accessory.add_argument(
+        "pictures", nargs="+", help="герой=файл: героят с аксесоара, редакция на същата картинка"
+    )
+    accessory.add_argument(
+        "--all-heroes",
+        action="store_true",
+        help="слоят от единствената картинка - за всеки герой (ръкавиците)",
+    )
+    accessory.add_argument("--replace", action="store_true")
     return top
 
 
@@ -531,7 +706,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     run = Run(root, replace=args.replace)
     catalogue = read_catalogue(root)
     try:
-        handler = {"kit": do_kit, "boots": do_boots}.get(args.command, do_single)
+        handler = {"kit": do_kit, "boots": do_boots, "accessory": do_accessory}.get(
+            args.command, do_single
+        )
         done = handler(args, run, catalogue)
         problems = final_checks(root)
         if problems:

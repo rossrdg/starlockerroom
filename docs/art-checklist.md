@@ -26,9 +26,11 @@
 - **Обувки** (наградите и основните бутонки) — `static/avatar/`, слой, който
   се вади със `scripts/art.py boots` като разлика с `hero-1` по чорапи. Лягат
   върху всеки герой и всяка фигура.
-- **Аксесоар** — `static/avatar/`, слой на същото платно, нарисуван
-  точно на мястото си върху фигурата, прозрачен фон. Една картинка на
-  предмет — без отделна икона.
+- **Аксесоар** — **по един слой за всеки герой** в
+  `static/avatar/accessories/<аксесоар>-<герой>.webp`, който се вади със
+  `scripts/art.py accessory` като разлика с героя. Ляга най-отгоре върху
+  героя и върху всеки негов екип. (Една лента за двамата стоеше извън ръката
+  на другия герой — `docs/decisions.md`, „Аксесоари“.) Без отделна икона.
 - **Фон** — `static/avatar/backgrounds/`, същото платно, запълнено (без
   прозрачност).
 - **Стикер** — `static/stickers/`, квадрат, прозрачността е по желание.
@@ -67,6 +69,30 @@
 4. Телефонът при `DEBUG=true` — обувките върху двата героя и върху всеки екип;
    после `check_art`.
 
+**Как се прави аксесоар:**
+
+1. В Gemini — **редакция на картинката на героя** (същата, от която е
+   `static/avatar/<герой>.webp`): „same image, add a plain bright yellow
+   captain armband on the sleeve of the character's left arm, no letter, no
+   logo, change nothing else, solid flat magenta background #FF00FF, no
+   shadow“. Ръкавици: „...put bright orange goalkeeper gloves on both hands,
+   the thumb against the fingers, no gap...“ — със затворена шепа, иначе
+   в процепа прозира ръката на героя.
+2. Лента (всеки герой със своята картинка):
+
+        uv run --env-file .env python scripts/art.py accessory accessory-armband hero-1=lenta1.png hero-2=lenta2.png
+
+   Ръкавици (по-големи от дланта — една картинка за двамата):
+
+        uv run --env-file .env python scripts/art.py accessory accessory-gloves hero-1=rakavici.png --all-heroes
+
+   Скриптът оставя само новото спрямо героя. Отказва, ако картинката не е
+   редакция на героя (над 10 % различна фигура), ако не стои като него или
+   ако на нея няма нищо ново. Може и по един герой наведнъж.
+3. Телефонът при `DEBUG=true` — аксесоарът върху двата героя и върху всеки
+   екип; после `check_art` за всеки слой (`accessory-armband-hero-1`,
+   `accessory-armband-hero-2`).
+
 **Как се добавя цвят на екип:**
 
 1. В Gemini — всеки герой, облечен в новия екип, **по чорапи, без обувки**,
@@ -76,13 +102,14 @@
         uv run --env-file .env python scripts/art.py kit kit-blue --name "Син екип" --level 6 hero-1=син1.png hero-2=син2.png
 
    Нивото е от 2 до 12; на едно ниво може да има няколко предмета.
-3. При `DEBUG=true` — на телефона, с двата героя.
+3. При `DEBUG=true` — на телефона, с двата героя, **с всяка обувка и с всеки
+   аксесоар** (широк или дълъг ръкав наднича покрай лентата).
 4. Списъкът по-долу, после `check_art` за всяка фигура
    (`kit-blue-hero-1`, `kit-blue-hero-2`).
 
 За екип, който вече е в каталога, същата команда без `--name` и `--level`
 записва само картинките. Останалото: `art.py hero <id> файл`, `art.py layer
-<id> файл` (обувки, аксесоар, фон), `art.py sticker <id> файл`. Смяна на
+<id> файл` (фон), `art.py sticker <id> файл`. Смяна на
 съществуваща картинка — с `--replace`; проверката ѝ отпада сама.
 
 ## Произход и права

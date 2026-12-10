@@ -393,8 +393,17 @@ def test_the_locker_needs_no_javascript_and_no_new_static_file(kid) -> None:
     _child, browser = kid
     text = browser.get(reverse("locker:locker")).content.decode()
     assert "<script" not in text
-    shipped = [p.name for p in (ROOT / "static").rglob("*") if p.is_file()]
+    # The pictures of the catalogue live in static/avatar/ and static/stickers/;
+    # nothing else - no script, no stylesheet - is shipped for the locker.
+    static = ROOT / "static"
+    shipped = [
+        p.relative_to(static).as_posix()
+        for p in static.rglob("*")
+        if p.is_file() and p.relative_to(static).parts[0] not in ("avatar", "stickers")
+    ]
     assert shipped == [".gitkeep"]
+    pictures = {p.suffix for p in (static / "avatar").rglob("*") if p.is_file()}
+    assert pictures <= {".webp"}
 
 
 def test_a_post_without_the_csrf_token_is_refused(kid) -> None:
@@ -723,3 +732,131 @@ def test_the_default_boots_are_not_a_reward(client, kid, clock) -> None:
     assert "boots-default" not in names
     data = client.get(reverse("accounts:data")).content.decode()
     assert "Обувки: <strong>основните</strong>" in data
+
+
+# --- Accessories: one layer per hero, on top (decisions.md, accessories) -------------
+
+
+def accessory_file(art_dir: Path, item: str, hero: str) -> Path:
+    return art_dir / "avatar" / "accessories" / f"{item}-{hero}.webp"
+
+
+def test_a_worn_accessory_is_this_heros_layer_on_top(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)  # level 5: the armband
+    webp(figure_file(art_dir, "kit-green", "hero-1"), (768, 1024))
+    webp(boots_file(art_dir, "boots-black"), (768, 1024))
+    webp(accessory_file(art_dir, "accessory-armband", "hero-1"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    for slot, item in (
+        ("background", "bg-training"),
+        ("kit", "kit-green"),
+        ("boots", "boots-black"),
+        ("accessory", "accessory-armband"),
+    ):
+        assert play(browser, "locker:wear", {"slot": slot, "item": item})[-1] == "Запазено."
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [(layer.name, layer.url) for layer in avatar] == [
+        ("Тренировъчно игрище", None),
+        ("Зелен тренировъчен екип", "/static/avatar/figures/kit-green-hero-1.webp"),
+        ("Черни бутонки", "/static/avatar/boots-black.webp"),
+        ("Капитанска лента", "/static/avatar/accessories/accessory-armband-hero-1.webp"),
+    ]
+
+
+def test_one_heros_accessory_never_shows_on_the_other(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)
+    webp(accessory_file(art_dir, "accessory-armband", "hero-1"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    browser.post(reverse("locker:wear"), {"slot": "accessory", "item": "accessory-armband"})
+    page = browser.get(reverse("locker:locker"))
+    assert [(layer.url, layer.name) for layer in page.context["avatar"]] == [
+        ("/static/avatar/hero-2.webp", "Герой 2"),
+        (None, "Капитанска лента"),
+    ]
+    assert "accessory-armband-hero-1" not in page.content.decode()
+
+
+def test_changing_the_hero_keeps_the_accessory_and_draws_it_for_the_new_one(
+    kid, clock, art_dir
+) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)
+    for hero in HEROES:
+        webp(accessory_file(art_dir, "accessory-armband", hero), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "accessory", "item": "accessory-armband"})
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    assert Locker.objects.get(child=child).accessory == "accessory-armband"
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [layer.url for layer in avatar] == [
+        "/static/avatar/hero-2.webp",
+        "/static/avatar/accessories/accessory-armband-hero-2.webp",
+    ]
+
+
+def test_an_accessory_without_a_picture_is_a_tile_in_both_modes(kid, clock, settings) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "accessory", "item": "accessory-armband"})
+    for serve_unverified in (False, True):
+        settings.SERVE_UNVERIFIED_CONTENT = serve_unverified
+        avatar = browser.get(reverse("locker:locker")).context["avatar"]
+        assert avatar[-1] == services.Picture("Капитанска лента", None)
+
+
+def test_without_a_hero_an_accessory_is_a_tile(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)
+    for hero in HEROES:
+        webp(accessory_file(art_dir, "accessory-armband", hero), (768, 1024))
+    browser.post(reverse("locker:wear"), {"slot": "accessory", "item": "accessory-armband"})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [(layer.url, layer.name) for layer in avatar] == [(None, "Капитанска лента")]
+
+
+def test_an_unchecked_accessory_never_reaches_a_child_in_production(
+    kid, clock, settings, art_dir
+) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)
+    webp(accessory_file(art_dir, "accessory-armband", "hero-1"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "accessory", "item": "accessory-armband"})
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    for url in ("locker:locker", "progress:play"):
+        assert "accessory-armband-hero-1.webp" not in browser.get(reverse(url)).content.decode()
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    text = browser.get(reverse("locker:locker")).content.decode()
+    assert "accessory-armband-hero-1.webp" in text
+    assert "непроверена картинка" in text
+
+
+def test_the_accessory_options_show_the_current_hero_with_each(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 1150)  # level 9: the armband and the gloves
+    for item in ("accessory-armband", "accessory-gloves"):
+        webp(accessory_file(art_dir, item, "hero-2"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    page = browser.get(reverse("locker:locker"))
+    slot = next(slot for slot in page.context["slots"] if slot["slot"] == "accessory")
+    previews = {
+        o["item"].content_id: [layer.url for layer in o["preview"]] for o in slot["options"]
+    }
+    assert previews == {
+        item: ["/static/avatar/hero-2.webp", f"/static/avatar/accessories/{item}-hero-2.webp"]
+        for item in ("accessory-armband", "accessory-gloves")
+    }
+
+
+def test_wearing_an_accessory_is_checked_like_any_item(kid, clock) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)  # the armband, not yet the gloves
+    said = play(browser, "locker:wear", {"slot": "accessory", "item": "accessory-gloves"})
+    assert said == ["Това още е заключено."]
+    for item in ("accessory-armband-hero-1", "kit-green", "accessory-nothing"):
+        data = {"slot": "accessory", "item": item}
+        assert browser.post(reverse("locker:wear"), data).status_code == 400
+    assert not Locker.objects.filter(child=child).exclude(accessory="").exists()
