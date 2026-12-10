@@ -90,7 +90,7 @@ uv run --env-file .env python manage.py cleanup   # непотвърдени а�
 uv run --env-file .env python manage.py cleanup --dry-run   # само брои, нищо не праща и не трие
 uv run --env-file .env python manage.py load_content --check   # дни, клипове и rewards.toml
 uv run --env-file .env python scripts/art.py kit <id> --name "..." --level N hero-1=a.png hero-2=b.png
-uv run --env-file .env python scripts/art.py boots <id> hero-1-s-obuvki.png   # разлика с героя по чорапи
+uv run --env-file .env python scripts/art.py boots <id> obuvki.png --socks socks-blue.png   # разлика със сините чорапи
 ```
 
 `pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`

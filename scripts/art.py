@@ -4,9 +4,9 @@
         hero-1=син1.png hero-2=син2.png
     uv run --env-file .env python scripts/art.py kit kit-green hero-1=a.png hero-2=b.png
     uv run --env-file .env python scripts/art.py hero hero-1 hero.png
-    uv run --env-file .env python scripts/art.py layer boots-gold boots.png
+    uv run --env-file .env python scripts/art.py layer accessory-gloves gloves.png
     uv run --env-file .env python scripts/art.py sticker sticker-spark spark.png
-    uv run --env-file .env python scripts/art.py boots boots-gold hero-1-gold.png
+    uv run --env-file .env python scripts/art.py boots boots-gold gold.png --socks socks-blue.png
 
 The picture comes either on a flat magenta background (#FF00FF, no shadow -
 docs/art-checklist.md) or already transparent (a PNG with an alpha channel,
@@ -15,11 +15,14 @@ to the exact size (768x1024 for the avatar, 512x512 for stickers), checks that
 a figure stands where the model of its hero stands, and writes a WebP under the
 budget of scripts/check_images.py.
 
-``boots`` takes hero-1 in socks with boots put on by the AI tool (an edit of
-the same picture) and keeps as the layer only what is new at the feet: the
-difference with static/avatar/hero-1.webp. That works for white boots on white
-socks, where telling them apart by colour does not. A picture that is not
-the same figure (above the knees too different) is refused.
+``boots`` takes hero-1 with boots put on by the AI tool (an edit of the same
+picture) and keeps as the layer only what is new at the feet: the difference
+with the hero in socks. With --socks the comparison is against hero-1 in
+brightly coloured socks (blue) - the boots are then an edit of *that* picture.
+Use it always: a white boot on the white sock of static/avatar/hero-1.webp
+has whole areas that do not differ, and they were holes in the layer. A
+picture that is not the same figure (above the knees too different) is
+refused, and so is a --socks picture that does not stand like the model.
 
 ``kit`` with a new id and --name/--level also adds the kit and one [[figure]]
 per hero at the end of data/rewards.toml. With an id already in the catalogue
@@ -421,11 +424,19 @@ def do_boots(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[s
     if args.id not in catalogue.boots or args.id not in catalogue.art:
         raise ArtError(f"{args.id} не е обувки от каталога (награда или основните).")
     hero = args.hero or (catalogue.heroes[0] if catalogue.heroes else "")
-    socks = run.root / "static" / "avatar" / f"{hero}.webp"
-    if hero not in catalogue.heroes or not socks.is_file():
+    model = run.root / "static" / "avatar" / f"{hero}.webp"
+    if hero not in catalogue.heroes or not model.is_file():
         raise ArtError(f"Нужен е героят по чорапи static/avatar/{hero}.webp - първо 'art.py hero'.")
+    if args.socks:
+        # The hero in coloured socks: every boot, white ones too, differs from it.
+        socks = prepare(Path(args.socks), LAYER)
+        problem = check_stance(socks, model, f"--socks {Path(args.socks).name}")
+        if problem:
+            raise ArtError(problem)
+    else:
+        socks = Image.open(model).convert("RGBA")
     dressed = prepare(Path(args.source), LAYER)
-    layer = boots_layer(dressed, Image.open(socks).convert("RGBA"))
+    layer = boots_layer(dressed, socks)
     art = catalogue.art[args.id]
     run.write(art, encode(layer, BUDGET["avatar"]))
     return [f"static/{art}"]
@@ -497,6 +508,9 @@ def parser() -> argparse.ArgumentParser:
     boots.add_argument("id")
     boots.add_argument("source", help="героят по чорапи с обувките, редакция на същата картинка")
     boots.add_argument("--hero", help="кой герой е на картинката (по подразбиране първият)")
+    boots.add_argument(
+        "--socks", help="героят с ярки цветни чорапи (син) - обувките са редакция на нея"
+    )
     boots.add_argument("--replace", action="store_true")
     return top
 

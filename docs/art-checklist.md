@@ -51,14 +51,19 @@
 
 **Как се правят обувки** (и основните бутонки):
 
-1. В Gemini — отвори картинката на `hero-1` по чорапи (същата, от която е
-   `static/avatar/hero-1.webp`) и поискай редакция: „same image, put gold
-   football boots on, change nothing else“. Нова картинка не става — трябва
-   да е същата фигура.
-2. `uv run --env-file .env python scripts/art.py boots boots-gold злато.png`
-   (основните: `art.py boots boots-default бели.png`). Скриптът оставя само
-   новото под прасците; ако фигурата над коленете се различава, отказва.
-3. Телефонът при `DEBUG=true` — обувките върху двата героя и върху всеки екип;
+1. **Веднъж:** в Gemini — картинката на `hero-1` по чорапи (същата, от която
+   е `static/avatar/hero-1.webp`), редакция „same image, make the socks bright
+   blue, change nothing else“. Това е `socks-blue.png` — отправната точка за
+   всички обувки. (Сини обувки — с друг ярък цвят чорапи, напр. жълт.)
+2. В Gemini — **редакция на `socks-blue.png`**: „same image, put gold football
+   boots on, change nothing else“. Нова картинка не става — трябва да е
+   същата фигура.
+3. `uv run --env-file .env python scripts/art.py boots boots-gold злато.png --socks socks-blue.png`
+   (основните: `art.py boots boots-default бели.png --socks socks-blue.png`).
+   Скриптът оставя само новото под прасците; ако синята картинка не стои като
+   образеца или фигурата над коленете се различава, отказва. Без `--socks`
+   сравнява с белите чорапи на героя — бяла обувка тогава излиза на дупки.
+4. Телефонът при `DEBUG=true` — обувките върху двата героя и върху всеки екип;
    после `check_art`.
 
 **Как се добавя цвят на екип:**

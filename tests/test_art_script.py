@@ -455,3 +455,55 @@ def test_white_boots_on_white_socks_have_no_holes(tmp_path: Path, repo: Path) ->
         for y in (920, 940, 960):
             assert layer.getpixel((x, y))[3] > 200, (x, y)  # the white middle is boot too
     assert layer.getpixel((390, 880))[3] == 0  # the sock above stays the hero's
+
+
+# --- boots --socks: compare with the hero in blue socks ---------------------------------
+
+BLUE = (30, 80, 230)
+
+
+def socks_figure(colour) -> Image.Image:
+    """The hero on magenta with feet (socks) of ``colour`` where the boots will be."""
+    image = figure(colour=(245, 245, 245))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([320, 860, 380, 960], fill=(*colour, 255))
+    draw.rectangle([400, 860, 460, 960], fill=(*colour, 255))
+    return image
+
+
+def test_white_boots_against_blue_socks_come_out_whole(tmp_path: Path, repo: Path) -> None:
+    white = (245, 245, 245)
+    # static/avatar/hero-1.webp is in white socks: alone it would leave holes.
+    hero = art.key_out_magenta(socks_figure(white))
+    hero.save(repo / "static" / "avatar" / "hero-1.webp", "WEBP")
+    blue = source(tmp_path, "blue.png", socks_figure(BLUE))
+    dressed = with_boots(socks_figure(BLUE), colour=white)
+    path = source(tmp_path, "white.png", dressed)
+    assert art.main(["boots", "boots-default", path, "--socks", blue], root=repo) == 0
+    with Image.open(repo / "static" / "avatar" / "boots-default.webp") as written:
+        layer = written.convert("RGBA")
+    for x in (310, 340, 370, 420, 450, 470):
+        for y in (915, 940, 965):
+            assert layer.getpixel((x, y))[3] > 200, (x, y)
+    assert layer.getpixel((350, 870))[3] == 0  # the blue sock above is not in the layer
+
+
+def test_socks_that_do_not_stand_like_the_model_are_refused(
+    tmp_path: Path, repo: Path, capsys
+) -> None:
+    moved = Image.new("RGBA", (768, 1024), (*MAGENTA, 255))
+    moved.alpha_composite(art.key_out_magenta(socks_figure(BLUE)), (40, 0))
+    blue = source(tmp_path, "blue.png", moved)
+    path = source(tmp_path, "gold.png", with_boots(socks_figure(BLUE)))
+    assert art.main(["boots", "boots-gold", path, "--socks", blue], root=repo) == 1
+    assert "--socks blue.png: не стои като образеца" in capsys.readouterr().err
+    assert not (repo / "static" / "avatar" / "boots-gold.webp").exists()
+
+
+def test_boots_on_a_picture_other_than_the_blue_one_are_refused(
+    tmp_path: Path, repo: Path, capsys
+) -> None:
+    blue = source(tmp_path, "blue.png", socks_figure(BLUE))
+    path = source(tmp_path, "other.png", with_boots(figure(shift=40)))
+    assert art.main(["boots", "boots-gold", path, "--socks", blue], root=repo) == 1
+    assert "не е наредена с героя" in capsys.readouterr().err
