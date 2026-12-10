@@ -18,7 +18,7 @@ from django.templatetags.static import static
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Child
-from apps.content.models import Hero, Reward
+from apps.content.models import Figure, Hero, Reward
 from apps.locker import rules
 from apps.locker.models import Locker
 from apps.locker.rules import Condition, Tally, Unlock
@@ -92,7 +92,7 @@ class Picture:
     unchecked: bool = False
 
 
-def picture(entry: Hero | Reward) -> Picture:
+def picture(entry: Hero | Reward | Figure) -> Picture:
     """The picture of a hero or a reward, if it may be shown.
 
     No file: a tile. A file not checked (or changed since the check): a tile in
@@ -121,8 +121,18 @@ def _save(child: Child, field: str, value: str) -> None:
     Locker.objects.filter(pk=locker.pk).update(**{field: value})
 
 
+def offered_heroes() -> list[Hero]:
+    """The heroes a child may choose: only those whose picture can be shown.
+
+    The child chooses by the picture alone - a hero's name is never shown to a
+    child (decisions.md, slice 7 - two heroes). So a hero without a picture
+    that may be shown here is not offered: there would be nothing to choose by.
+    """
+    return [hero for hero in Hero.objects.order_by("position") if picture(hero).url]
+
+
 def choose_hero(child: Child, hero_id: str) -> Outcome:
-    if not Hero.objects.filter(content_id=hero_id).exists():
+    if hero_id not in {hero.content_id for hero in offered_heroes()}:
         return Outcome.INVALID
     _save(child, "hero", hero_id)
     return Outcome.SAVED
@@ -196,14 +206,34 @@ def standing(child: Child, now: dt.datetime) -> Standing:
     return Standing(counts, rewards, unlocked, heroes, hero, worn)
 
 
+def figure_of(kit: Reward, hero: Hero | None) -> Figure | None:
+    if hero is None:
+        return None
+    return Figure.objects.filter(item=kit, hero=hero).first()
+
+
 def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
-    """The avatar bottom to top: background, hero, kit, boots, accessory."""
+    """The avatar bottom to top: background, the hero (or the hero in the kit),
+    boots, accessory.
+
+    A worn kit is the whole figure of the hero in it, in the hero's place. If
+    that figure cannot be shown, the hero is shown (if it can be) and the kit
+    is a tile with its name. A hero whose picture cannot be shown is left out -
+    never a tile with its name. Other items without a picture are tiles.
+    """
     stack: list[Picture] = []
     if "background" in worn:
         stack.append(picture(worn["background"]))
-    if hero is not None:
-        stack.append(picture(hero))
-    stack.extend(picture(worn[slot]) for slot in SLOTS if slot != "background" and slot in worn)
+    kit = worn.get("kit")
+    dressed = picture(figure) if kit and (figure := figure_of(kit, hero)) else None
+    if dressed is not None and dressed.url:
+        stack.append(dressed)
+    else:
+        if hero is not None and picture(hero).url:
+            stack.append(picture(hero))
+        if kit is not None:
+            stack.append(Picture(kit.name, None))
+    stack.extend(picture(worn[slot]) for slot in ("boots", "accessory") if slot in worn)
     return stack
 
 
@@ -213,6 +243,7 @@ def play_context(child: Child, now: dt.datetime) -> dict[str, Any]:
     have, total = state.count(Reward.STICKER)
     return {
         "hero": state.hero,
+        "heroes_offered": bool(offered_heroes()),
         "layers": layers(state.hero, state.worn),
         "stickers": have,
         "stickers_total": total,
@@ -253,7 +284,7 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
     ]
     have, total = state.count(Reward.STICKER)
     return {
-        "heroes": [{"hero": hero, "picture": picture(hero)} for hero in state.heroes],
+        "heroes": [{"hero": hero, "picture": picture(hero)} for hero in offered_heroes()],
         "hero": state.hero,
         "avatar": layers(state.hero, state.worn),
         "slots": slots,

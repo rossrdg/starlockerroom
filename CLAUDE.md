@@ -89,6 +89,7 @@ uv run python scripts/audit.py          # уязвимости в uv.lock
 uv run --env-file .env python manage.py cleanup   # непотвърдени акаунти, стари опити, неактивност
 uv run --env-file .env python manage.py cleanup --dry-run   # само брои, нищо не праща и не трие
 uv run --env-file .env python manage.py load_content --check   # дни, клипове и rewards.toml
+uv run --env-file .env python scripts/art.py kit <id> --name "..." --level N hero-1=a.png hero-2=b.png
 ```
 
 `pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`
@@ -139,7 +140,8 @@ uv run --env-file .env python manage.py load_content --check   # дни, кли�
 
 Плащания, социални функции, класации, качване от деца, офлайн service worker,
 AI анализ на видео, отборен и треньорски изглед, малките игри (отделно
-парче). Героите са четири, всички отворени от първия ден (парче 7).
+парче). Героите са два, отворени от първия ден; детето ги избира по
+картинката, без видими имена, и нищо не ги описва (парче 7).
 
 ## Определение за готово
 

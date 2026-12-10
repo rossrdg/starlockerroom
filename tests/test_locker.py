@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import datetime as dt
 import json
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -47,13 +48,26 @@ def art_dir(settings, tmp_path: Path) -> Path:
     return settings.ART_DIR
 
 
+HEROES = ("hero-1", "hero-2")
+
+
+def hero_file(art_dir: Path, hero: str) -> Path:
+    return art_dir / "avatar" / f"{hero}.webp"
+
+
 @pytest.fixture
 def content(settings, tmp_path: Path, art_dir: Path) -> None:
-    """The real days and the real catalogue; days served although unverified."""
+    """The real days and the real catalogue; days served although unverified.
+
+    Both heroes have a picture (unchecked), so with unverified content served
+    both are offered - a hero is chosen by its picture alone.
+    """
     folder = tmp_path / "clips"
     folder.mkdir()
     settings.CONTENT_VIDEO_DIR = folder
     settings.SERVE_UNVERIFIED_CONTENT = True
+    for hero in HEROES:
+        webp(hero_file(art_dir, hero), (768, 1024))
     load_content()
 
 
@@ -177,15 +191,15 @@ def test_without_a_child_the_locker_sends_to_play(client, content) -> None:
 
 def test_a_hero_is_chosen_and_changed_and_a_wrong_one_is_refused(kid) -> None:
     child, browser = kid
-    response = browser.post(reverse("locker:hero"), {"hero": "hero-kompas"})
+    response = browser.post(reverse("locker:hero"), {"hero": "hero-1"})
     assert response.status_code == 302
     assert response["Location"] == reverse("locker:locker")
-    assert Locker.objects.get(child=child).hero == "hero-kompas"
-    browser.post(reverse("locker:hero"), {"hero": "hero-skala"})
-    assert Locker.objects.get(child=child).hero == "hero-skala"
+    assert Locker.objects.get(child=child).hero == "hero-1"
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    assert Locker.objects.get(child=child).hero == "hero-2"
     assert browser.post(reverse("locker:hero"), {"hero": "hero-nobody"}).status_code == 400
     assert browser.post(reverse("locker:hero"), {}).status_code == 400
-    assert Locker.objects.get(child=child).hero == "hero-skala"
+    assert Locker.objects.get(child=child).hero == "hero-2"
 
 
 def test_an_unlocked_item_is_worn_and_nothing_empties_the_slot(kid, clock) -> None:
@@ -268,30 +282,80 @@ def test_locked_items_show_their_level(kid) -> None:
     assert "заключено" in text
 
 
+def without_screen_reader_labels(html: str) -> str:
+    """The page as a child sees it: aria-label is read out, not shown."""
+    return re.sub(r'aria-label="[^"]*"', "", html)
+
+
+def test_a_missing_item_picture_is_a_tile_in_both_modes(kid, clock, settings) -> None:
+    child, browser = kid
+    give_xp(child, clock, 30)
+    browser.post(reverse("locker:wear"), {"slot": "background", "item": "bg-training"})
+    for serve_unverified in (False, True):
+        settings.SERVE_UNVERIFIED_CONTENT = serve_unverified
+        page = browser.get(reverse("locker:locker"))
+        assert page.context["avatar"][0].url is None
+        assert page.context["avatar"][0].name == "Тренировъчно игрище"
+
+
 @pytest.mark.parametrize("serve_unverified", [False, True])
-def test_a_missing_picture_is_a_tile_in_both_modes(kid, settings, serve_unverified) -> None:
-    _child, browser = kid
+def test_a_hero_without_a_picture_is_not_offered(kid, settings, art_dir, serve_unverified) -> None:
+    child, browser = kid
     settings.SERVE_UNVERIFIED_CONTENT = serve_unverified
-    browser.post(reverse("locker:hero"), {"hero": "hero-vihar"})
+    for hero in HEROES:
+        hero_file(art_dir, hero).unlink()
     page = browser.get(reverse("locker:locker"))
-    assert page.context["avatar"][0].url is None
-    assert "<img" not in page.content.decode()
+    text = page.content.decode()
+    assert page.context["heroes"] == []
+    assert "Героите още се подготвят." in text
+    assert reverse("locker:hero") not in text
+    assert browser.post(reverse("locker:hero"), {"hero": "hero-1"}).status_code == 400
+    assert not Locker.objects.filter(child=child).exists()
+    assert "Избери герой" not in browser.get(reverse("progress:play")).content.decode()
 
 
-def test_an_unchecked_picture_never_reaches_a_child_in_production(kid, settings, art_dir) -> None:
+def test_an_unchecked_picture_never_reaches_a_child_in_production(kid, settings) -> None:
     _child, browser = kid
-    webp(art_dir / "avatar" / "hero-vihar.webp", (768, 1024))
-    browser.post(reverse("locker:hero"), {"hero": "hero-vihar"})
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
 
     settings.SERVE_UNVERIFIED_CONTENT = False
-    text = browser.get(reverse("locker:locker")).content.decode()
-    assert "/static/avatar/hero-vihar.webp" not in text
-    assert "непроверена картинка" not in text
+    for url in ("locker:locker", "progress:play"):
+        text = browser.get(reverse(url)).content.decode()
+        assert "/static/avatar/hero-1.webp" not in text
+        assert "непроверена картинка" not in text
+        assert "Герой 1" not in text
+    assert "Героите още се подготвят." in browser.get(reverse("locker:locker")).content.decode()
+    assert browser.post(reverse("locker:hero"), {"hero": "hero-2"}).status_code == 400
 
     settings.SERVE_UNVERIFIED_CONTENT = True
     text = browser.get(reverse("locker:locker")).content.decode()
-    assert "/static/avatar/hero-vihar.webp" in text
+    assert "/static/avatar/hero-1.webp" in text
     assert "непроверена картинка" in text
+
+
+def test_the_child_never_sees_a_heros_name(kid, settings) -> None:
+    _child, browser = kid
+    page = browser.get(reverse("locker:locker"))
+    html = page.content.decode()
+    assert [entry["hero"].content_id for entry in page.context["heroes"]] == list(HEROES)
+    assert 'aria-label="Герой 1"' in html  # for screen readers only
+    assert 'type="radio" name="hero"' in html
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    for url in ("locker:locker", "progress:play"):
+        shown = without_screen_reader_labels(browser.get(reverse(url)).content.decode())
+        assert "Герой 1" not in shown
+        assert "Герой 2" not in shown
+
+
+def test_a_chosen_hero_without_a_picture_leaves_no_tile(kid, settings, art_dir) -> None:
+    _child, browser = kid
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    hero_file(art_dir, "hero-2").unlink()
+    for url in ("locker:locker", "progress:play"):
+        shown = without_screen_reader_labels(browser.get(reverse(url)).content.decode())
+        assert "Герой 2" not in shown
+        assert "/static/avatar/hero-2.webp" not in shown
+    assert browser.get(reverse("locker:locker")).context["avatar"] == []
 
 
 def test_a_checked_picture_is_shown_without_a_note(kid, settings, art_dir, clock) -> None:
@@ -300,16 +364,17 @@ def test_a_checked_picture_is_shown_without_a_note(kid, settings, art_dir, clock
     from django.core.management import call_command
 
     _child, browser = kid
-    webp(art_dir / "avatar" / "hero-vihar.webp", (768, 1024))
     original = settings.REWARDS_PATH.read_bytes()
     copy = art_dir.parent / "rewards.toml"
     copy.write_bytes(original)
     settings.REWARDS_PATH = copy
-    call_command("check_art", "hero-vihar", "--by", "Росен", stdout=StringIO())
-    browser.post(reverse("locker:hero"), {"hero": "hero-vihar"})
+    call_command("check_art", "hero-1", "--by", "Росен", stdout=StringIO())
     settings.SERVE_UNVERIFIED_CONTENT = False
+    page = browser.get(reverse("locker:locker"))
+    assert [entry["hero"].content_id for entry in page.context["heroes"]] == ["hero-1"]
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
     text = browser.get(reverse("locker:locker")).content.decode()
-    assert "/static/avatar/hero-vihar.webp" in text
+    assert "/static/avatar/hero-1.webp" in text
     assert "непроверена картинка" not in text
 
 
@@ -336,7 +401,7 @@ def test_a_post_without_the_csrf_token_is_refused(kid) -> None:
     child, browser = kid
     strict = Client(enforce_csrf_checks=True)
     strict.cookies = browser.cookies
-    response = strict.post(reverse("locker:hero"), {"hero": "hero-vihar"})
+    response = strict.post(reverse("locker:hero"), {"hero": "hero-1"})
     assert response.status_code == 403
     assert not Locker.objects.filter(child=child).exists()
 
@@ -356,12 +421,13 @@ def test_play_has_one_line_for_the_locker(kid, clock) -> None:
     assert "Стикери 0 от 16" in text
     assert reverse("locker:locker") in text
 
-    browser.post(reverse("locker:hero"), {"hero": "hero-iskra"})
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
     play(browser, "progress:story", {"day": 1})
     page = browser.get(reverse("progress:play"))
     text = page.content.decode()
     assert "Стикери 1 от 16" in text
-    assert "Искра" in text
+    assert "/static/avatar/hero-2.webp" in text
+    assert "Избери герой" not in text
     assert "Ден 1" in text  # the daily cycle is still the main thing
 
 
@@ -377,17 +443,18 @@ def test_the_dashboard_has_one_line_about_the_locker(client, kid, clock) -> None
     assert "предмети 0 от 11" in text
     assert text.index("Ниво 1") < text.index("Съблекалня:")
 
-    browser.post(reverse("locker:hero"), {"hero": "hero-iskra"})
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
     give_xp(child, clock, 30)
     text = client.get(reverse("accounts:dashboard")).content.decode()
-    assert "герой „Искра“" in text
+    assert "герой избран" in text
+    assert "Герой 2" not in text
     assert "предмети 1 от 11" in text
 
 
 def test_a_parent_changes_nothing_in_the_locker(client, kid) -> None:
     child, _browser = kid
     parent_login(client)
-    response = client.post(reverse("locker:hero"), {"hero": "hero-vihar"})
+    response = client.post(reverse("locker:hero"), {"hero": "hero-1"})
     assert response.status_code == 302
     assert response["Location"] == reverse("progress:play")
     assert not Locker.objects.filter(child=child).exists()
@@ -395,7 +462,7 @@ def test_a_parent_changes_nothing_in_the_locker(client, kid) -> None:
 
 def test_the_download_has_the_choices_and_the_computed_unlocks(client, kid, clock) -> None:
     child, browser = kid
-    browser.post(reverse("locker:hero"), {"hero": "hero-iskra"})
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
     give_xp(child, clock, 30)
     browser.post(reverse("locker:wear"), {"slot": "background", "item": "bg-training"})
     play(browser, "progress:story", {"day": 1})
@@ -403,7 +470,7 @@ def test_the_download_has_the_choices_and_the_computed_unlocks(client, kid, cloc
     exported = json.loads(client.get(reverse("accounts:data-download")).content)
     section = exported["children"][0]["locker"]
     assert section["chosen"] == {
-        "hero": {"id": "hero-iskra", "name": "Искра"},
+        "hero": {"id": "hero-2", "name": "Герой 2"},
         "background": {"id": "bg-training", "name": "Тренировъчно игрище"},
         "kit": None,
         "boots": None,
@@ -433,23 +500,24 @@ def test_a_choice_gone_from_the_catalogue_is_downloaded_by_id(client, kid) -> No
 
 def test_the_data_page_says_the_same_in_words(client, kid) -> None:
     _child, browser = kid
-    browser.post(reverse("locker:hero"), {"hero": "hero-iskra"})
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
     parent_login(client)
     text = client.get(reverse("accounts:data")).content.decode()
     assert "Съблекалня" in text
-    assert "Искра" in text
+    assert "Герой: <strong>избран</strong>" in text
+    assert "Герой 2" not in text
     assert "Без дати и часове на смените" in text
     assert text.index("Прогрес") < text.index("Съблекалня")
 
 
 def test_deleting_the_child_or_the_account_deletes_the_locker(parent, content) -> None:
     child, _code = accounts_services.create_child(parent)
-    Locker.objects.create(child=child, hero="hero-vihar")
+    Locker.objects.create(child=child, hero="hero-1")
     child.delete()
     assert not Locker.objects.exists()
 
     other, _code = accounts_services.create_child(parent)
-    Locker.objects.create(child=other, hero="hero-vihar")
+    Locker.objects.create(child=other, hero="hero-1")
     parent.delete()
     assert not Locker.objects.exists()
 
@@ -478,3 +546,113 @@ def test_every_kept_field_is_downloaded_or_listed_with_a_reason(client, kid) -> 
 
 def test_both_sections_are_registered_in_order() -> None:
     assert [section.name for section in child_data.sections()] == ["progress", "locker"]
+
+
+def test_nothing_says_boy_or_girl() -> None:
+    """Decisions.md, slice 7: the heroes are not described - not in the code, not in the docs."""
+    words = re.compile(r"момч|момич|\bboy\b|\bgirl\b|Вихър|Искра", re.IGNORECASE)
+    places = [ROOT / "data" / "rewards.toml", ROOT / "CLAUDE.md"]
+    for folder in ("apps", "config", "templates", "docs"):
+        places += [p for p in (ROOT / folder).rglob("*") if p.suffix in {".py", ".html", ".md"}]
+    found = [
+        str(path.relative_to(ROOT))
+        for path in places
+        if words.search(path.read_text(encoding="utf-8"))
+    ]
+    assert found == []
+
+
+# --- Kits as figures (a worn kit is the hero in it) -----------------------------------
+
+
+def figure_file(art_dir: Path, kit: str, hero: str) -> Path:
+    return art_dir / "avatar" / "figures" / f"{kit}-{hero}.webp"
+
+
+def test_a_worn_kit_shows_the_hero_in_it_instead_of_the_hero(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)  # level 3: the green kit
+    for hero in HEROES:
+        webp(figure_file(art_dir, "kit-green", hero), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    said = play(browser, "locker:wear", {"slot": "kit", "item": "kit-green"})
+    assert said[-1] == "Запазено."
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [layer.url for layer in avatar] == ["/static/avatar/figures/kit-green-hero-1.webp"]
+
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})  # the figure follows the hero
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [layer.url for layer in avatar] == ["/static/avatar/figures/kit-green-hero-2.webp"]
+
+
+def test_the_layers_are_background_figure_boots(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 200)  # level 4: background, kit, boots
+    webp(figure_file(art_dir, "kit-green", "hero-1"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    for slot, item in (
+        ("background", "bg-training"),
+        ("kit", "kit-green"),
+        ("boots", "boots-white"),
+    ):
+        browser.post(reverse("locker:wear"), {"slot": slot, "item": item})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [(layer.name, bool(layer.url)) for layer in avatar] == [
+        ("Тренировъчно игрище", False),
+        ("Зелен тренировъчен екип", True),
+        ("Бели бутонки", False),
+    ]
+
+
+def test_a_kit_whose_figure_cannot_be_shown_is_the_hero_and_a_tile(kid, clock, settings) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "kit", "item": "kit-green"})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]  # no figure file
+    assert [(layer.url, layer.name) for layer in avatar] == [
+        ("/static/avatar/hero-1.webp", "Герой 1"),
+        (None, "Зелен тренировъчен екип"),
+    ]
+    shown = without_screen_reader_labels(browser.get(reverse("locker:locker")).content.decode())
+    assert "Зелен тренировъчен екип" in shown
+    assert "Герой 1" not in shown
+
+
+def test_an_unchecked_figure_never_reaches_a_child_in_production(
+    kid, clock, settings, art_dir
+) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    webp(figure_file(art_dir, "kit-green", "hero-1"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    browser.post(reverse("locker:wear"), {"slot": "kit", "item": "kit-green"})
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    for url in ("locker:locker", "progress:play"):
+        text = browser.get(reverse(url)).content.decode()
+        assert "kit-green-hero-1.webp" not in text
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    text = browser.get(reverse("locker:locker")).content.decode()
+    assert "kit-green-hero-1.webp" in text
+    assert "непроверена картинка" in text
+
+
+def test_the_kit_options_show_the_current_hero_in_each_kit(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    webp(figure_file(art_dir, "kit-green", "hero-2"), (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-2"})
+    page = browser.get(reverse("locker:locker"))
+    kits = next(slot for slot in page.context["slots"] if slot["slot"] == "kit")
+    green = next(o for o in kits["options"] if o["item"].content_id == "kit-green")
+    assert [layer.url for layer in green["preview"]] == [
+        "/static/avatar/figures/kit-green-hero-2.webp"
+    ]
+
+
+def test_without_a_hero_a_kit_is_a_tile(kid, clock) -> None:
+    child, browser = kid
+    give_xp(child, clock, 100)
+    browser.post(reverse("locker:wear"), {"slot": "kit", "item": "kit-green"})
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [(layer.url, layer.name) for layer in avatar] == [(None, "Зелен тренировъчен екип")]

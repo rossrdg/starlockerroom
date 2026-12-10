@@ -11,7 +11,7 @@ from typing import Any
 
 from django.contrib import admin
 
-from apps.content.models import Clip, Day, Habit, Hero, QuizOption, Reward
+from apps.content.models import Clip, Day, Figure, Habit, Hero, QuizOption, Reward
 from apps.content.services import video_is_available
 
 
@@ -79,4 +79,13 @@ class RewardAdmin(ReadOnlyAdmin):
 
     @admin.display(boolean=True, description="картинката е проверена")
     def art_checked(self, obj: Reward) -> bool:
+        return obj.art_is_checked
+
+
+@admin.register(Figure)
+class FigureAdmin(ReadOnlyAdmin):
+    list_display = ("content_id", "item", "hero", "art", "art_checked")
+
+    @admin.display(boolean=True, description="картинката е проверена")
+    def art_checked(self, obj: Figure) -> bool:
         return obj.art_is_checked

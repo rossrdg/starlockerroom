@@ -1,0 +1,410 @@
+"""From a picture out of the AI tool to a file in static/ - and a new kit colour in one go.
+
+    uv run --env-file .env python scripts/art.py kit kit-blue --name "Син екип" --level 6 \\
+        hero-1=син1.png hero-2=син2.png
+    uv run --env-file .env python scripts/art.py kit kit-green hero-1=a.png hero-2=b.png
+    uv run --env-file .env python scripts/art.py hero hero-1 hero.png
+    uv run --env-file .env python scripts/art.py layer boots-gold boots.png
+    uv run --env-file .env python scripts/art.py sticker sticker-spark spark.png
+
+The picture comes either on a flat magenta background (#FF00FF, no shadow -
+docs/art-checklist.md) or already transparent (a PNG with an alpha channel,
+e.g. from Photopea "Remove Background"). The script removes the magenta, scales
+to the exact size (768x1024 for the avatar, 512x512 for stickers), checks that
+a figure stands where the model of its hero stands, and writes a WebP under the
+budget of scripts/check_images.py.
+
+``kit`` with a new id and --name/--level also adds the kit and one [[figure]]
+per hero at the end of data/rewards.toml. With an id already in the catalogue
+it only writes the files. Nothing is ever marked checked: that is
+``manage.py check_art``, run by the owner after looking.
+
+At the end it runs check_images and ``manage.py load_content --check``; if
+either fails, everything this run wrote is taken back. Pillow only (a
+development dependency); the originals stay outside the repository.
+
+Limitation: magenta itself and strong purple/pink are keyed out - they are not
+used in the art (docs/art-checklist.md).
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import check_images
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+LAYER = check_images.LAYER_SIZE
+STICKER = check_images.STICKER_SIZE
+BUDGET = {"avatar": check_images.CATEGORIES["avatar"].max_bytes,
+          "stickers": check_images.CATEGORIES["stickers"].max_bytes}  # fmt: skip
+
+#: How far a figure may stand from the model of its hero, in pixels (decisions.md,
+#: slice 7). The top is looser: hair differs from figure to figure.
+FEET_AND_CENTRE = 12
+TOP = 40
+
+ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+MAGENTA = (255, 0, 255)
+# How magenta a pixel is: min(r, b) - g. Pure magenta is 255; skin, red kits,
+# white and pink cheeks stay at or below about 10, under KEY_LOW. An edge mixed
+# half-and-half with a green kit is only about 70, so the ramp starts low.
+KEY_LOW, KEY_HIGH = 20, 200
+#: After un-mixing, an edge pixel may still lean to magenta; it is pulled back.
+SPILL = 20
+
+
+class ArtError(Exception):
+    """A refusal with a reason the owner can act on."""
+
+
+# --- The picture ---------------------------------------------------------------------
+
+
+def _ratio_ok(size: tuple[int, int], target: tuple[int, int]) -> bool:
+    w, h = size
+    tw, th = target
+    return abs(w / h - tw / th) <= 0.01 * (tw / th)
+
+
+def key_out_magenta(image: Image.Image) -> Image.Image:
+    """Magenta -> transparent, with a soft edge and the magenta taken out of it.
+
+    A picture that already has transparency is returned as it is.
+    """
+    if image.mode in ("RGBA", "LA", "PA") and image.getchannel("A").getextrema()[0] < 255:
+        return image.convert("RGBA")
+    rgb = image.convert("RGB")
+    out = Image.new("RGBA", rgb.size)
+    source = rgb.load()
+    target = out.load()
+    span = KEY_HIGH - KEY_LOW
+    for y in range(rgb.height):
+        for x in range(rgb.width):
+            r, g, b = source[x, y]
+            m = min(r, b) - g
+            if m <= KEY_LOW:
+                target[x, y] = (r, g, b, 255)
+                continue
+            alpha = max(0.0, 1.0 - (m - KEY_LOW) / span)
+            if alpha == 0.0:
+                target[x, y] = (0, 0, 0, 0)
+                continue
+            # Un-mix the magenta from an edge pixel: I = a*C + (1-a)*M.
+            c = [
+                min(255, max(0, round((v - (1 - alpha) * mv) / alpha)))
+                for v, mv in zip((r, g, b), MAGENTA, strict=True)
+            ]
+            # Spill: red and blue both above green is magenta left on the edge.
+            # Lower both by the same amount, so a red or a blue edge keeps its hue.
+            spill = min(c[0], c[2]) - (c[1] + SPILL)
+            if spill > 0:
+                c[0] -= spill
+                c[2] -= spill
+            target[x, y] = (c[0], c[1], c[2], round(alpha * 255))
+    return out
+
+
+def prepare(path: Path, target: tuple[int, int]) -> Image.Image:
+    try:
+        image = Image.open(path)
+        image.load()
+    except (OSError, ValueError) as error:
+        raise ArtError(f"{path}: не е картинка ({error}).") from error
+    if not _ratio_ok(image.size, target):
+        raise ArtError(
+            f"{path}: {image.width}x{image.height} не е {target[0]}:{target[1]} - "
+            "картинката ще се изкриви. Поискай кадъра в това съотношение."
+        )
+    if image.size != target:
+        image = image.convert("RGBA").resize(target, Image.Resampling.LANCZOS)
+    return key_out_magenta(image)
+
+
+def encode(image: Image.Image, budget: int) -> bytes:
+    for quality in (85, 78, 70, 62):
+        buffer = io.BytesIO()
+        image.save(buffer, "WEBP", quality=quality, method=6)
+        if buffer.tell() <= budget:
+            return buffer.getvalue()
+    raise ArtError(f"Не се побира в {budget // 1024} KB дори с по-ниско качество.")
+
+
+@dataclass(frozen=True)
+class Stance:
+    top: int
+    feet: int
+    centre: int  # centre of the legs: hair and arms do not move it
+
+
+def stance(image: Image.Image) -> Stance | None:
+    alpha = image.convert("RGBA").getchannel("A").point(lambda a: 255 if a > 128 else 0)
+    box = alpha.getbbox()
+    if box is None:
+        return None
+    _left, top, _right, bottom = box
+    legs_from = top + round((bottom - top) * 0.75)
+    legs = alpha.crop((0, legs_from, alpha.width, bottom)).getbbox() or box
+    return Stance(top=top, feet=bottom, centre=(legs[0] + legs[2]) // 2)
+
+
+def check_stance(image: Image.Image, model: Path, label: str) -> str | None:
+    """None if the figure stands like the model; else why not. No model, no check."""
+    if not model.is_file():
+        return None
+    here, there = stance(image), stance(Image.open(model))
+    if here is None or there is None:
+        return f"{label}: празна картинка."
+    problems = []
+    if abs(here.feet - there.feet) > FEET_AND_CENTRE:
+        problems.append(f"краката с {here.feet - there.feet:+d} px")
+    if abs(here.centre - there.centre) > FEET_AND_CENTRE:
+        problems.append(f"средата с {here.centre - there.centre:+d} px")
+    if abs(here.top - there.top) > TOP:
+        problems.append(f"главата с {here.top - there.top:+d} px")
+    if problems:
+        return (
+            f"{label}: не стои като образеца {model.name} - "
+            + ", ".join(problems)
+            + ". Поискай същата поза, размер и кадър."
+        )
+    return None
+
+
+# --- The catalogue -------------------------------------------------------------------
+
+
+@dataclass
+class Catalogue:
+    path: Path
+    heroes: list[str]
+    art: dict[str, str]  # id -> art path, for heroes, items with art, stickers, figures
+    kinds: dict[str, str]  # id -> hero / item / sticker / figure
+    kits: set[str]
+
+
+def read_catalogue(root: Path) -> Catalogue:
+    path = root / "data" / "rewards.toml"
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    art: dict[str, str] = {}
+    kinds: dict[str, str] = {}
+    kits: set[str] = set()
+    for kind in ("hero", "item", "sticker", "figure"):
+        for entry in data.get(kind, []):
+            kinds[entry["id"]] = kind
+            if entry.get("art"):
+                art[entry["id"]] = entry["art"]
+            if kind == "item" and entry.get("slot") == "kit":
+                kits.add(entry["id"])
+    heroes = [entry["id"] for entry in data.get("hero", [])]
+    return Catalogue(path, heroes, art, kinds, kits)
+
+
+def kit_blocks(kit: str, name: str, level: int, heroes: list[str]) -> str:
+    lines = [
+        "",
+        f"# Добавено със scripts/art.py: {kit}",
+        "[[item]]",
+        f'id = "{kit}"',
+        'slot = "kit"',
+        f'name = "{name}"',
+        f'unlock = {{ kind = "level", n = {level} }}',
+    ]
+    for hero in heroes:
+        lines += [
+            "",
+            "[[figure]]",
+            f'id = "{kit}-{hero}"',
+            f'item = "{kit}"',
+            f'hero = "{hero}"',
+            f'art = "avatar/figures/{kit}-{hero}.webp"',
+            'art_checked_by = ""',
+            'art_checked_on = ""',
+            'art_hash = ""',
+        ]
+    return "\n".join(lines) + "\n"
+
+
+# --- One run -------------------------------------------------------------------------
+
+
+@dataclass
+class Run:
+    """Everything one run writes, so that it can be taken back."""
+
+    root: Path
+    replace: bool = False
+    written: list[tuple[Path, bytes | None]] = field(default_factory=list)  # (path, before)
+    toml_before: str | None = None
+
+    def write(self, art: str, data: bytes) -> Path:
+        path = self.root / "static" / art
+        if path.exists() and not self.replace:
+            raise ArtError(
+                f"static/{art} вече го има. С --replace се сменя - проверката му отпада."
+            )
+        before = path.read_bytes() if path.exists() else None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        self.written.append((path, before))
+        return path
+
+    def append_toml(self, path: Path, text: str) -> None:
+        self.toml_before = path.read_text(encoding="utf-8")
+        with path.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+    def undo(self, catalogue: Path) -> None:
+        for path, before in reversed(self.written):
+            if before is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(before)
+        if self.toml_before is not None:
+            catalogue.write_text(self.toml_before, encoding="utf-8", newline="\n")
+
+
+def make(path: Path, art: str, root: Path, model: Path | None, label: str) -> bytes:
+    sticker = art.startswith("stickers/")
+    image = prepare(path, STICKER if sticker else LAYER)
+    if model is not None:
+        problem = check_stance(image, model, label)
+        if problem:
+            raise ArtError(problem)
+    return encode(image, BUDGET["stickers" if sticker else "avatar"])
+
+
+def do_kit(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str]:
+    kit = args.id
+    pairs = dict(_pair(text) for text in args.figures)
+    if sorted(pairs) != sorted(catalogue.heroes):
+        raise ArtError(
+            f"Нужна е фигура за всеки герой: {', '.join(catalogue.heroes)} "
+            f"(дадени: {', '.join(pairs) or 'нищо'})."
+        )
+    new = kit not in catalogue.kinds
+    if new:
+        if not ID.match(kit):
+            raise ArtError(f"{kit}: id е с малки латински букви, цифри и тирета.")
+        if not args.name or args.level is None:
+            raise ArtError(f"{kit} е нов екип: нужни са --name и --level.")
+        if re.search(r"\d", args.name):
+            raise ArtError("Името на екипа е без цифри.")
+        if '"' in args.name or "\\" in args.name:
+            raise ArtError("Името е без кавички и обратни наклонени черти.")
+    else:
+        if kit not in catalogue.kits:
+            raise ArtError(f"{kit} вече е в каталога, но не е екип.")
+        if args.name or args.level is not None:
+            raise ArtError(f"{kit} вече е в каталога - името и нивото се сменят в rewards.toml.")
+    done = []
+    for hero, source in pairs.items():
+        art = f"avatar/figures/{kit}-{hero}.webp"
+        model = run.root / "static" / "avatar" / f"{hero}.webp"
+        data = make(Path(source), art, run.root, model, f"{kit} за {hero}")
+        run.write(art, data)
+        done.append(f"static/{art}")
+    if new:
+        run.append_toml(catalogue.path, kit_blocks(kit, args.name, args.level, catalogue.heroes))
+        done.append(f"data/rewards.toml: {kit} и {len(pairs)} фигури")
+    return done
+
+
+def do_single(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str]:
+    kind = catalogue.kinds.get(args.id)
+    expected = {"hero": "hero", "layer": "item", "sticker": "sticker"}[args.command]
+    if kind != expected or args.id in catalogue.kits or args.id not in catalogue.art:
+        raise ArtError(
+            f"{args.id} не е {args.command} от каталога. "
+            "Екипите се правят с 'art.py kit'; нови записи - в rewards.toml."
+        )
+    art = catalogue.art[args.id]
+    model = None
+    if args.command == "hero":
+        others = [h for h in catalogue.heroes if h != args.id]
+        model = run.root / "static" / "avatar" / f"{others[0]}.webp" if others else None
+    data = make(Path(args.source), art, run.root, model, args.id)
+    run.write(art, data)
+    return [f"static/{art}"]
+
+
+def _pair(text: str) -> tuple[str, str]:
+    hero, sep, source = text.partition("=")
+    if not sep or not hero or not source:
+        raise ArtError(f"{text}: очаква се герой=файл, например hero-1=син1.png.")
+    return hero, source
+
+
+def final_checks(root: Path) -> list[str]:
+    """check_images and load_content --check; the problems, if any."""
+    problems = check_images.check_static(root / "static")
+    # The child process must also *write* UTF-8: on Windows a Python whose
+    # output goes to a pipe writes cp1252, which has no Cyrillic, and fails.
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    result = subprocess.run(
+        [sys.executable, "manage.py", "load_content", "--check"],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if result.returncode != 0:
+        problems.append("load_content --check:\n" + (result.stderr or result.stdout).strip())
+    return problems
+
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    commands = top.add_subparsers(dest="command", required=True)
+    kit = commands.add_parser("kit", help="фигурите на екип (и нов екип в каталога)")
+    kit.add_argument("id")
+    kit.add_argument("figures", nargs="+", help="герой=файл за всеки герой")
+    kit.add_argument("--name")
+    kit.add_argument("--level", type=int)
+    kit.add_argument("--replace", action="store_true")
+    for name in ("hero", "layer", "sticker"):
+        one = commands.add_parser(name)
+        one.add_argument("id")
+        one.add_argument("source")
+        one.add_argument("--replace", action="store_true")
+    return top
+
+
+def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
+    args = parser().parse_args(argv)
+    run = Run(root, replace=args.replace)
+    catalogue = read_catalogue(root)
+    try:
+        done = (do_kit if args.command == "kit" else do_single)(args, run, catalogue)
+        problems = final_checks(root)
+        if problems:
+            raise ArtError("Проверките не минаха:\n" + "\n".join(problems))
+    except ArtError as error:
+        run.undo(catalogue.path)
+        print(f"Отказано. {error}", file=sys.stderr)
+        if run.written or run.toml_before is not None:
+            print("Нищо от това пускане не остана.", file=sys.stderr)
+        return 1
+    for line in done:
+        print(f"Записано: {line}")
+    print(
+        "Погледни на телефона при DEBUG=true, мини docs/art-checklist.md и чак тогава "
+        "пусни check_art за всяка картинка."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

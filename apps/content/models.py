@@ -185,8 +185,9 @@ class ArtCheckable(models.Model):
     under the same name is unchecked until it is checked again.
     """
 
-    #: Path under static/ ("avatar/kit-red.webp"); the file may not exist yet.
-    art = models.CharField(max_length=120)
+    #: Path under static/ ("avatar/boots-gold.webp"); the file may not exist yet.
+    #: Empty for a kit: its pictures are its figures.
+    art = models.CharField(max_length=120, blank=True)
     art_checked_by = models.CharField(max_length=100, blank=True)
     art_checked_on = models.DateField(null=True, blank=True)
     art_hash = models.CharField(max_length=64, blank=True)
@@ -270,3 +271,31 @@ class Reward(ArtCheckable):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} {self.name}"
+
+
+class Figure(ArtCheckable):
+    """A hero wearing a kit - the whole figure, shown in the hero's place.
+
+    One per kit and hero. A single kit layer over the heroes left seams (collar,
+    cuffs, sock tops, a few pixels of the base kit), so a kit is drawn whole on
+    each hero (decisions.md, slice 7).
+    """
+
+    content_id = models.CharField(max_length=40, unique=True)
+    item = models.ForeignKey(Reward, on_delete=models.CASCADE, related_name="figures")
+    hero = models.ForeignKey(Hero, on_delete=models.CASCADE, related_name="figures")
+
+    class Meta:
+        ordering = ["item", "hero"]
+        constraints = [
+            models.UniqueConstraint(fields=["item", "hero"], name="one_figure_per_kit_and_hero")
+        ]
+        verbose_name = "фигура"
+        verbose_name_plural = "фигури"
+
+    def __str__(self) -> str:
+        return self.content_id
+
+    @property
+    def name(self) -> str:
+        return self.item.name

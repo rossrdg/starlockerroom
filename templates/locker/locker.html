@@ -13,21 +13,26 @@
 
   <section class="panel">
     <h2>{% translate "Герой" %}</h2>
-    <form method="post" action="{% url 'locker:hero' %}">
-      {% csrf_token %}
-      <ul class="choices">
-        {% for entry in heroes %}
-          <li>
-            <label class="check">
-              <input type="radio" name="hero" value="{{ entry.hero.content_id }}"{% if entry.hero == hero %} checked{% endif %} required>
-              {% if entry.picture.url %}<img class="thumb" src="{{ entry.picture.url }}" alt="" loading="lazy" width="768" height="1024">{% endif %}
-              <span>{{ entry.hero.name }}</span>
-            </label>
-          </li>
-        {% endfor %}
-      </ul>
-      <button type="submit">{% translate "Запази героя" %}</button>
-    </form>
+    {% if heroes %}
+      {# The child chooses by the picture alone: the hero's name is only for screen readers. #}
+      <form method="post" action="{% url 'locker:hero' %}">
+        {% csrf_token %}
+        <ul class="heroes">
+          {% for entry in heroes %}
+            <li>
+              <label>
+                <img src="{{ entry.picture.url }}" alt="" loading="lazy" width="768" height="1024">
+                {% if entry.picture.unchecked %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}
+                <input type="radio" name="hero" value="{{ entry.hero.content_id }}" aria-label="{{ entry.hero.name }}"{% if entry.hero == hero %} checked{% endif %} required>
+              </label>
+            </li>
+          {% endfor %}
+        </ul>
+        <button type="submit">{% translate "Запази героя" %}</button>
+      </form>
+    {% else %}
+      <p class="muted">{% translate "Героите още се подготвят." %}</p>
+    {% endif %}
   </section>
 
   {% for slot in slots %}
