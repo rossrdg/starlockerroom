@@ -186,7 +186,7 @@ class ArtCheckable(models.Model):
     """
 
     #: Path under static/ ("avatar/boots-gold.webp"); the file may not exist yet.
-    #: Empty for a kit: its pictures are its figures.
+    #: Empty for a kit and an accessory: their pictures are their figures.
     art = models.CharField(max_length=120, blank=True)
     art_checked_by = models.CharField(max_length=100, blank=True)
     art_checked_on = models.DateField(null=True, blank=True)
@@ -274,11 +274,16 @@ class Reward(ArtCheckable):
 
 
 class Figure(ArtCheckable):
-    """A hero wearing a kit - the whole figure, shown in the hero's place.
+    """One hero's picture of a kit or an accessory. One per item and hero.
 
-    One per kit and hero. A single kit layer over the heroes left seams (collar,
-    cuffs, sock tops, a few pixels of the base kit), so a kit is drawn whole on
-    each hero (decisions.md, slice 7).
+    A kit: the hero wearing it, the whole figure, shown in the hero's place. A
+    single kit layer over the heroes left seams (collar, cuffs, sock tops, a few
+    pixels of the base kit), so a kit is drawn whole on each hero (decisions.md,
+    slice 7).
+
+    An accessory: a layer drawn on that hero, shown on top. A captain's armband
+    lies on the sleeve, and the sleeves of the two heroes differ by a few pixels
+    - one layer for both stood off the arm (decisions.md, accessories).
     """
 
     content_id = models.CharField(max_length=40, unique=True)

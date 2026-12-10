@@ -252,9 +252,6 @@ def test_a_figure_out_of_place_stops_the_whole_kit(tmp_path: Path, repo: Path, c
 
 
 def test_a_layer_goes_where_the_catalogue_says(tmp_path: Path, repo: Path) -> None:
-    gloves = source(tmp_path, "gloves.png", figure())
-    assert art.main(["layer", "accessory-gloves", gloves], root=repo) == 0
-    assert (repo / "static" / "avatar" / "accessory-gloves.webp").is_file()
     background = Image.new("RGB", (768, 1024), (30, 90, 50))
     pitch = source(tmp_path, "pitch.png", background)
     assert art.main(["layer", "bg-training", pitch], root=repo) == 0
@@ -520,3 +517,153 @@ def test_boots_put_on_the_white_hero_are_refused_against_blue_socks(
     path = source(tmp_path, "white.png", on_white)
     assert art.main(["boots", "boots-default", path, "--socks", blue], root=repo) == 1
     assert "Чорапите над обувките не са като в отправната картинка" in capsys.readouterr().err
+
+
+# --- Accessories: one layer per hero, the difference with the hero -----------------
+
+BAND = (250, 225, 20)
+
+
+def with_band(image: Image.Image, *, colour=BAND, hollow=False) -> Image.Image:
+    """The same figure with a band across the body (an edit, not a new picture)."""
+    dressed = image.copy()
+    draw = ImageDraw.Draw(dressed)
+    draw.rectangle([290, 420, 380, 470], fill=(*colour, 255))  # stands 10 px off the body
+    if hollow:  # a middle as green as the kit: no difference there, still the band
+        draw.rectangle([310, 432, 360, 458], fill=(40, 150, 70, 255))
+    return dressed
+
+
+def layer_of(repo: Path, item: str, hero: str) -> Image.Image:
+    with Image.open(repo / "static" / "avatar" / "accessories" / f"{item}-{hero}.webp") as f:
+        return f.convert("RGBA")
+
+
+def test_an_accessory_is_a_layer_for_each_hero(tmp_path: Path, repo: Path, capsys) -> None:
+    one = source(tmp_path, "a1.png", with_band(figure()))
+    two = source(tmp_path, "a2.png", with_band(figure()))
+    args = ["accessory", "accessory-armband", f"hero-1={one}", f"hero-2={two}"]
+    assert art.main(args, root=repo) == 0
+    out = capsys.readouterr().out
+    assert "static/avatar/accessories/accessory-armband-hero-1.webp" in out
+    assert "static/avatar/accessories/accessory-armband-hero-2.webp" in out
+    layer = layer_of(repo, "accessory-armband", "hero-1")
+    assert layer.size == (768, 1024)
+    assert layer.getpixel((340, 445))[3] > 200  # the band
+    assert layer.getpixel((340, 600))[3] == 0  # the body below stays the hero's
+    assert layer.getpixel((390, 200))[3] == 0  # the head
+    assert check_images.check_static(repo / "static") == []
+    assert 'art_checked_by = ""' in (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+
+
+def test_one_hero_at_a_time(tmp_path: Path, repo: Path) -> None:
+    two = source(tmp_path, "a2.png", with_band(figure()))
+    assert art.main(["accessory", "accessory-armband", f"hero-2={two}"], root=repo) == 0
+    folder = repo / "static" / "avatar" / "accessories"
+    assert sorted(p.name for p in folder.iterdir()) == ["accessory-armband-hero-2.webp"]
+
+
+def test_all_heroes_takes_one_picture_for_every_hero(tmp_path: Path, repo: Path) -> None:
+    gloves = source(tmp_path, "g.png", with_band(figure(), colour=(240, 110, 30)))
+    args = ["accessory", "accessory-gloves", f"hero-1={gloves}", "--all-heroes"]
+    assert art.main(args, root=repo) == 0
+    folder = repo / "static" / "avatar" / "accessories"
+    first, second = (folder / f"accessory-gloves-{h}.webp" for h in ("hero-1", "hero-2"))
+    assert first.read_bytes() == second.read_bytes()
+
+
+def test_small_spots_elsewhere_stay_out_and_closed_in_parts_stay_in(
+    tmp_path: Path, repo: Path
+) -> None:
+    dressed = with_band(figure(), hollow=True)
+    ImageDraw.Draw(dressed).rectangle([420, 600, 429, 609], fill=(250, 250, 250, 255))  # 100 px
+    path = source(tmp_path, "a.png", dressed)
+    assert art.main(["accessory", "accessory-armband", f"hero-1={path}"], root=repo) == 0
+    layer = layer_of(repo, "accessory-armband", "hero-1")
+    assert layer.getpixel((424, 604))[3] == 0  # the spot the tool redrew
+    assert layer.getpixel((335, 445))[3] > 200  # the middle of the band, as green as the kit
+
+
+def test_no_magenta_is_left_on_the_edge() -> None:
+    hero = figure(background=None)
+    dressed = with_band(figure(background=None))
+    draw = ImageDraw.Draw(dressed)
+    # A pink fringe along the band - what keying leaves where it met magenta.
+    draw.rectangle([290, 418, 380, 419], fill=(250, 120, 140, 160))
+    draw.rectangle([300, 471, 380, 471], fill=(250, 120, 140, 255))
+    layer = art.accessory_layer(dressed, hero)
+    pixels = layer.load()
+    pink = [
+        (x, y)
+        for y in range(layer.height)
+        for x in range(layer.width)
+        if pixels[x, y][3] and min(pixels[x, y][0], pixels[x, y][2]) > pixels[x, y][1]
+    ]
+    assert pink == []
+    assert pixels[340, 445][:3] == BAND  # the band keeps its colour
+    assert pixels[290, 445][3] < 10  # off the body, the outermost pixels are left out
+    assert pixels[295, 445][3] > 200
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda: with_band(figure(shift=40)), "не стои като образеца"),
+        (lambda: with_band(figure(colour=(200, 30, 40))), "не е наредена с героя"),
+        (figure, "няма аксесоар"),
+    ],
+)
+def test_a_wrong_accessory_picture_is_refused(
+    tmp_path: Path, repo: Path, capsys, make, message
+) -> None:
+    good = source(tmp_path, "good.png", with_band(figure()))
+    bad = source(tmp_path, "bad.png", make())
+    args = ["accessory", "accessory-armband", f"hero-1={good}", f"hero-2={bad}"]
+    assert art.main(args, root=repo) == 1
+    err = capsys.readouterr().err
+    assert message in err
+    assert not (repo / "static" / "avatar" / "accessories").exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["accessory", "kit-green", "hero-1=x.png"], "не е аксесоар"),
+        (["accessory", "boots-gold", "hero-1=x.png"], "не е аксесоар"),
+        (["accessory", "accessory-nothing", "hero-1=x.png"], "не е аксесоар"),
+        (["accessory", "accessory-gloves", "hero-9=x.png"], "hero-9 не е герой"),
+        (["accessory", "accessory-gloves", "x.png"], "герой=файл"),
+        (
+            ["accessory", "accessory-gloves", "hero-1=a.png", "hero-2=b.png", "--all-heroes"],
+            "една картинка",
+        ),
+        (["layer", "accessory-gloves", "x.png"], "art.py accessory"),
+    ],
+)
+def test_the_accessory_command_refuses_what_is_not_its(repo: Path, capsys, args, message) -> None:
+    assert art.main(args, root=repo) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_an_accessory_needs_its_hero_first(tmp_path: Path, repo: Path, capsys) -> None:
+    (repo / "static" / "avatar" / "hero-2.webp").unlink()
+    path = source(tmp_path, "a.png", with_band(figure()))
+    assert art.main(["accessory", "accessory-armband", f"hero-2={path}"], root=repo) == 1
+    assert "static/avatar/hero-2.webp" in capsys.readouterr().err
+
+
+def test_an_accessory_is_replaced_only_when_asked(tmp_path: Path, repo: Path, capsys) -> None:
+    path = source(tmp_path, "a.png", with_band(figure()))
+    args = ["accessory", "accessory-armband", f"hero-1={path}"]
+    assert art.main(args, root=repo) == 0
+    assert art.main(args, root=repo) == 1
+    assert "--replace" in capsys.readouterr().err
+    assert art.main([*args, "--replace"], root=repo) == 0
+
+
+def test_failing_checks_take_the_accessory_back(tmp_path: Path, repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(art, "final_checks", lambda root: ["счупено"])
+    path = source(tmp_path, "a.png", with_band(figure()))
+    args = ["accessory", "accessory-gloves", f"hero-1={path}", "--all-heroes"]
+    assert art.main(args, root=repo) == 1
+    assert list((repo / "static" / "avatar" / "accessories").iterdir()) == []
