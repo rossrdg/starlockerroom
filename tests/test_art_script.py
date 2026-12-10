@@ -435,3 +435,23 @@ def test_boots_on_the_second_hero(tmp_path: Path, repo: Path) -> None:
 def test_boots_only_through_the_boots_command(repo: Path, capsys, args, message) -> None:
     assert art.main(args, root=repo) == 1
     assert message in capsys.readouterr().err
+
+
+def test_white_boots_on_white_socks_have_no_holes(tmp_path: Path, repo: Path) -> None:
+    """The bug on the phone: a white boot as white as the sock let the sock of
+    another figure show through. The boot is filled from its top edge down."""
+    white = (245, 245, 245)
+    socks = figure(background=None, colour=white)
+    socks.save(repo / "static" / "avatar" / "hero-1.webp", "WEBP", lossless=True)
+    dressed = with_boots(figure(colour=white), colour=white)
+    draw = ImageDraw.Draw(dressed)
+    draw.rectangle([300, 905, 480, 910], fill=(30, 30, 40, 255))  # only the edge differs
+    draw.rectangle([300, 970, 480, 975], fill=(30, 30, 40, 255))  # and the sole
+    path = source(tmp_path, "white.png", dressed)
+    assert art.main(["boots", "boots-default", path], root=repo) == 0
+    with Image.open(repo / "static" / "avatar" / "boots-default.webp") as written:
+        layer = written.convert("RGBA")
+    for x in (310, 340, 370, 420, 450):
+        for y in (920, 940, 960):
+            assert layer.getpixel((x, y))[3] > 200, (x, y)  # the white middle is boot too
+    assert layer.getpixel((390, 880))[3] == 0  # the sock above stays the hero's

@@ -212,6 +212,29 @@ def _band(size: tuple[int, int], top: int, bottom: int) -> Image.Image:
     return band
 
 
+def _down_from_the_top(found: Image.Image, opaque: Image.Image, feet: int) -> Image.Image:
+    """In every column, everything opaque from the first difference down.
+
+    Below the top edge of a boot there is no sock, only boot. Taking only the
+    pixels that differ left holes where a white boot is as white as the sock
+    of hero-1 - and through them the sock of another figure showed (a green
+    foot under a white boot, on the green kit). So the boot is filled down.
+    """
+    width, height = found.size
+    seen = found.load()
+    solid = opaque.load()
+    out = Image.new("L", found.size, 0)
+    filled = out.load()
+    for x in range(width):
+        top = next((y for y in range(feet, height) if seen[x, y]), None)
+        if top is None:
+            continue
+        for y in range(top, height):
+            if solid[x, y]:
+                filled[x, y] = 255
+    return out
+
+
 def boots_layer(dressed: Image.Image, socks: Image.Image) -> Image.Image:
     """The boots, as what is new at the feet of ``dressed`` against ``socks``."""
     there = stance(socks)
@@ -238,10 +261,11 @@ def boots_layer(dressed: Image.Image, socks: Image.Image) -> Image.Image:
             "(редакция в Gemini), не върху нова."
         )
 
+    opaque = dressed.getchannel("A").point(lambda a: 255 if a > 128 else 0)
     mask = ImageChops.multiply(differs, _band(dressed.size, feet, dressed.height))
-    mask = ImageChops.multiply(mask, dressed.getchannel("A").point(lambda a: 255 if a else 0))
+    mask = ImageChops.multiply(mask, opaque)
     mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
-    mask = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+    mask = _down_from_the_top(mask, opaque, feet)
     if _count(mask) < MIN_BOOTS:
         raise ArtError("Под прасците няма нищо ново - на картинката няма обувки.")
     soft = mask.filter(ImageFilter.GaussianBlur(0.7))
