@@ -711,7 +711,7 @@ def test_the_first_boots_choice_is_the_default_not_nothing(kid, art_dir) -> None
     boots = next(slot for slot in page.context["slots"] if slot["slot"] == "boots")
     assert boots["empty_label"] == "Основни бутонки"
     kit = next(slot for slot in page.context["slots"] if slot["slot"] == "kit")
-    assert kit["empty_label"] == ""
+    assert kit["empty_label"] == "Без екип"
     html = page.content.decode()
     section = html[html.index("<h2>Обувки</h2>") : html.index("<h2>Аксесоар</h2>")]
     assert "Основни бутонки" in section
@@ -860,3 +860,102 @@ def test_wearing_an_accessory_is_checked_like_any_item(kid, clock) -> None:
         data = {"slot": "accessory", "item": item}
         assert browser.post(reverse("locker:wear"), data).status_code == 400
     assert not Locker.objects.filter(child=child).exclude(accessory="").exists()
+
+
+# --- The empty choice of each slot: words, and the avatar without that item ----------
+
+
+def slot_of(page, name: str) -> dict:
+    return next(slot for slot in page.context["slots"] if slot["slot"] == name)
+
+
+def dressed(kid, clock, art_dir):
+    """Hero 1 in the green kit, black boots, the armband and the training pitch."""
+    child, browser = kid
+    give_xp(child, clock, 330)  # level 5
+    webp(art_dir / "avatar" / "hero-1.webp", (768, 1024))
+    webp(figure_file(art_dir, "kit-green", "hero-1"), (768, 1024))
+    webp(boots_file(art_dir, "boots-black"), (768, 1024))
+    webp(art_dir / "avatar" / "accessories" / "accessory-armband-hero-1.webp", (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    for slot, item in (
+        ("background", "bg-training"),
+        ("kit", "kit-green"),
+        ("boots", "boots-black"),
+        ("accessory", "accessory-armband"),
+    ):
+        assert play(browser, "locker:wear", {"slot": slot, "item": item})[-1] == "Запазено."
+    return child, browser
+
+
+FIGURE = "/static/avatar/figures/kit-green-hero-1.webp"
+BOOTS = "/static/avatar/boots-black.webp"
+ARMBAND = "/static/avatar/accessories/accessory-armband-hero-1.webp"
+
+
+def test_no_background_is_the_avatar_as_it_is_without_one(kid, clock, art_dir) -> None:
+    _child, browser = dressed(kid, clock, art_dir)
+    background = slot_of(browser.get(reverse("locker:locker")), "background")
+    assert background["empty_label"] == "Без фон"
+    assert [layer.url for layer in background["empty_preview"]] == [FIGURE, BOOTS, ARMBAND]
+
+
+def test_no_accessory_is_the_avatar_without_it(kid, clock, art_dir) -> None:
+    _child, browser = dressed(kid, clock, art_dir)
+    accessory = slot_of(browser.get(reverse("locker:locker")), "accessory")
+    assert accessory["empty_label"] == "Без аксесоар"
+    assert [layer.url for layer in accessory["empty_preview"]] == [None, FIGURE, BOOTS]
+    assert accessory["empty_preview"][0].name == "Тренировъчно игрище"  # no picture yet
+
+
+def test_no_kit_is_the_hero_in_the_base_kit(kid, clock, art_dir) -> None:
+    _child, browser = dressed(kid, clock, art_dir)
+    kit = slot_of(browser.get(reverse("locker:locker")), "kit")
+    assert kit["empty_label"] == "Без екип"
+    urls = [layer.url for layer in kit["empty_preview"]]
+    assert urls == [None, "/static/avatar/hero-1.webp", BOOTS, ARMBAND]
+
+
+def test_the_empty_choice_is_checked_while_nothing_is_worn(kid, clock, art_dir) -> None:
+    _child, browser = kid
+    page = browser.get(reverse("locker:locker"))
+    for name in ("background", "kit", "accessory"):
+        assert slot_of(page, name)["empty"]
+    html = page.content.decode()
+    section = html[html.index("<h2>Фон</h2>") : html.index("<h2>Екип</h2>")]
+    assert re.search(r'value=""\s+checked', section)
+    assert "Без фон" in section
+
+
+def test_without_a_hero_the_empty_choice_is_words_alone(kid, clock) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)
+    browser.post(reverse("locker:wear"), {"slot": "accessory", "item": "accessory-armband"})
+    page = browser.get(reverse("locker:locker"))
+    for name, words in (
+        ("background", "Без фон"),
+        ("kit", "Без екип"),
+        ("accessory", "Без аксесоар"),
+    ):
+        slot = slot_of(page, name)
+        assert (slot["empty_label"], slot["empty_preview"]) == (words, [])
+
+
+def test_the_word_nothing_is_gone_from_the_locker(kid, clock, art_dir, settings) -> None:
+    _child, browser = dressed(kid, clock, art_dir)
+    for serve_unverified in (False, True):
+        settings.SERVE_UNVERIFIED_CONTENT = serve_unverified
+        html = browser.get(reverse("locker:locker")).content.decode()
+        assert "Нищо" not in html
+        for words in ("Без фон", "Без екип", "Без аксесоар"):
+            assert words in html
+
+
+def test_the_empty_choice_takes_the_item_off(kid, clock, art_dir) -> None:
+    child, browser = dressed(kid, clock, art_dir)
+    for slot in ("background", "accessory"):
+        assert play(browser, "locker:wear", {"slot": slot, "item": ""})[-1] == "Запазено."
+    locker = Locker.objects.get(child=child)
+    assert (locker.background, locker.accessory, locker.kit) == ("", "", "kit-green")
+    avatar = browser.get(reverse("locker:locker")).context["avatar"]
+    assert [layer.url for layer in avatar] == [FIGURE, BOOTS]

@@ -32,7 +32,14 @@
   героя и върху всеки негов екип. (Една лента за двамата стоеше извън ръката
   на другия герой — `docs/decisions.md`, „Аксесоари“.) Без отделна икона.
 - **Фон** — `static/avatar/backgrounds/`, същото платно, запълнено (без
-  прозрачност).
+  прозрачност). Анимационен, в стила на героите, **от нивото на терена**
+  (хоризонтът на гърдите, свободна среда за героя) — снимка отгоре прави героя
+  великан. Без текст, лога, рекламни ленти и истински стадион. Подсказка:
+  „stylized 3D cartoon background in the same style as a Pixar-like children's
+  game, football pitch seen from eye level standing on the grass, horizon at
+  chest height, soft depth of field, simple shapes, few details, empty space in
+  the middle for a character, no text, no logos, no advertising boards, not a
+  real stadium“ + описанието на мястото. Командата: `art.py layer <id> файл`.
 - **Стикер** — `static/stickers/`, квадрат, прозрачността е по желание.
 
 ## Как се прави картинка
