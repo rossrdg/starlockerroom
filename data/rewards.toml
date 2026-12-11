@@ -57,9 +57,9 @@ slot = "background"
 name = "Тренировъчно игрище"  # ИМЕ: чернова
 unlock = { kind = "level", n = 2 }
 art = "avatar/backgrounds/bg-training.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-11"
+art_hash = "ad2d2335ae2a2e39510e2eeeab5c353bebdf06d47d061fb3ef47c1401a4c5b35"
 
 [[item]]
 id = "kit-green"
@@ -89,9 +89,9 @@ slot = "background"
 name = "Стадион вечер"  # ИМЕ: чернова
 unlock = { kind = "level", n = 6 }
 art = "avatar/backgrounds/bg-stadium-night.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-11"
+art_hash = "2cbf88e1cb76ee4398aa0b35954b8ae702663e5c76f3ba130ab91ed2a66e5ae8"
 
 [[item]]
 id = "kit-red-white"
@@ -137,9 +137,9 @@ slot = "background"
 name = "Финал под прожекторите"  # ИМЕ: чернова
 unlock = { kind = "level", n = 12 }
 art = "avatar/backgrounds/bg-final.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-11"
+art_hash = "af45e2d06c9ee2f700dd0fe0e4516671ef4de4650d7cc5d7bb7f3eb4430a89bd"
 
 # --- Стикери (16, от действия) -----------------------------------------------
 # Първият идва с първата история, вторият - с първия верен отговор. Без клипове,
