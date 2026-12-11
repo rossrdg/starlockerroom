@@ -443,13 +443,18 @@ def test_play_has_one_line_for_the_locker(kid, clock) -> None:
 # --- 38-42: the parent -----------------------------------------------------------------
 
 
+def items_in_catalogue() -> int:
+    """From rewards.toml as loaded - a kit added by art.py changes it, no test."""
+    return Reward.objects.filter(kind=Reward.ITEM).count()
+
+
 def test_the_dashboard_has_one_line_about_the_locker(client, kid, clock) -> None:
     child, browser = kid
     parent_login(client)
     text = client.get(reverse("accounts:dashboard")).content.decode()
     assert "герой не е избран" in text
     assert "стикери 0 от 16" in text
-    assert "предмети 0 от 11" in text
+    assert f"предмети 0 от {items_in_catalogue()}" in text
     assert text.index("Ниво 1") < text.index("Съблекалня:")
 
     browser.post(reverse("locker:hero"), {"hero": "hero-2"})
@@ -457,7 +462,7 @@ def test_the_dashboard_has_one_line_about_the_locker(client, kid, clock) -> None
     text = client.get(reverse("accounts:dashboard")).content.decode()
     assert "герой избран" in text
     assert "Герой 2" not in text
-    assert "предмети 1 от 11" in text
+    assert f"предмети 1 от {items_in_catalogue()}" in text
 
 
 def test_a_parent_changes_nothing_in_the_locker(client, kid) -> None:
@@ -724,7 +729,7 @@ def test_the_default_boots_are_not_a_reward(client, kid, clock) -> None:
     give_xp(child, clock, 30)
     parent_login(client)
     text = client.get(reverse("accounts:dashboard")).content.decode()
-    assert "предмети 1 от 11" in text
+    assert f"предмети 1 от {items_in_catalogue()}" in text
     exported = json.loads(client.get(reverse("accounts:data-download")).content)
     section = exported["children"][0]["locker"]
     assert section["chosen"]["boots"] is None

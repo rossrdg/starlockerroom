@@ -8,6 +8,8 @@ keeps the check honest.
 from __future__ import annotations
 
 import re
+import shutil
+import sys
 from io import StringIO
 from pathlib import Path
 
@@ -16,7 +18,7 @@ from django.conf import settings as django_settings
 from django.contrib import admin
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from apps.accounts import services as accounts_services
 from apps.content.loading import EMOJI, ContentError
@@ -248,7 +250,10 @@ def test_the_first_catalogue_is_the_one_decided() -> None:
         ("hero-1", "avatar/hero-1.webp"),
         ("hero-2", "avatar/hero-2.webp"),
     ]
-    assert len(parsed.figures) == 10  # (3 kits + 2 accessories) x 2 heroes
+    # Kits and accessories come and go through scripts/art.py: their number is
+    # whatever rewards.toml says, each with a figure for every hero (below).
+    pictured = [i for i in parsed.items if i.slot in ("kit", "accessory")]
+    assert len(parsed.figures) == len(pictured) * len(parsed.heroes)
     stickers = {(s.unlock_kind, s.unlock_n) for s in parsed.stickers}
     assert len(parsed.stickers) == 16
     assert stickers == {
@@ -260,8 +265,58 @@ def test_the_first_catalogue_is_the_one_decided() -> None:
 
 
 def test_the_real_catalogue_loads() -> None:
+    parsed = read_rewards(REAL, django_settings.GAME)
     load_content()
-    assert (Hero.objects.count(), Reward.objects.count(), Figure.objects.count()) == (2, 27, 10)
+    assert (Hero.objects.count(), Reward.objects.count(), Figure.objects.count()) == (
+        len(parsed.heroes),
+        len(parsed.items) + len(parsed.stickers),
+        len(parsed.figures),
+    )
+    assert Hero.objects.count() == 2
+    assert Reward.objects.filter(kind=Reward.STICKER).count() == 16
+
+
+def test_a_kit_added_by_the_art_script_loads_and_breaks_nothing(
+    tmp_path, settings, monkeypatch
+) -> None:
+    """What Rosen does for a new kit (art-checklist), on a copy of the catalogue."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import art
+
+    (tmp_path / "data").mkdir()
+    shutil.copy(REAL, tmp_path / "data" / "rewards.toml")
+    pictures = []
+    for hero in ("hero-1", "hero-2"):
+        stand_in = Image.new("RGBA", (768, 1024), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(stand_in)
+        for box in (
+            (330, 80, 450, 380),
+            (300, 390, 480, 700),
+            (320, 700, 380, 960),
+            (400, 700, 460, 960),
+        ):
+            draw.rectangle(box, fill=(230, 160, 140, 255))
+        model = tmp_path / "static" / "avatar" / f"{hero}.webp"
+        model.parent.mkdir(parents=True, exist_ok=True)
+        stand_in.save(model, "WEBP")
+        dressed = Image.new("RGB", (768, 1024), (255, 0, 255))
+        dressed.paste(stand_in, (0, 0), stand_in)
+        ImageDraw.Draw(dressed).rectangle((300, 390, 480, 700), fill=(30, 60, 200))
+        path = tmp_path / f"{hero}.png"
+        dressed.save(path)
+        pictures.append(f"{hero}={path}")
+    monkeypatch.setattr(art, "final_checks", lambda root: [])
+    args = ["kit", "kit-test-blue", "--name", "Пробен екип", "--level", "9", *pictures]
+    assert art.main(args, root=tmp_path) == 0
+
+    settings.REWARDS_PATH = tmp_path / "data" / "rewards.toml"
+    before = read_rewards(REAL, django_settings.GAME)
+    load_content()
+    assert Reward.objects.filter(kind=Reward.ITEM).count() == len(before.items) + 1
+    assert Figure.objects.count() == len(before.figures) + 2
+    kit = Reward.objects.get(content_id="kit-test-blue")
+    assert (kit.slot, kit.unlock_n) == ("kit", 9)
+    assert not Figure.objects.filter(item=kit).exclude(art_checked_by="").exists()
 
 
 # --- 8-12: check_art -------------------------------------------------------------------
