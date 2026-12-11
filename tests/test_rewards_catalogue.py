@@ -539,12 +539,7 @@ def test_the_real_accessories_are_drawn_per_hero() -> None:
         f"avatar/accessories/{item}-{hero}.webp"
         for item in accessories
         for hero in ("hero-1", "hero-2")
-    ]
-    assert all(
-        not (f.art.art_checked_by or f.art.art_hash)
-        for f in parsed.figures
-        if f.item in accessories
-    )
+    ]  # checked or not is Rosen's call (check_art), never the catalogue test's
 
 
 def test_the_missing_list_has_the_four_accessory_pictures(settings, tmp_path) -> None:

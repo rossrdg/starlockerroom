@@ -269,6 +269,15 @@ def play_context(child: Child, now: dt.datetime) -> dict[str, Any]:
     }
 
 
+def empty_choice(slot: str) -> str:
+    """The first choice of a slot, the one that takes the item off."""
+    return {
+        "background": _("Без фон"),
+        "kit": _("Без екип"),
+        "accessory": _("Без аксесоар"),
+    }[slot]
+
+
 def page(child: Child, now: dt.datetime) -> dict[str, Any]:
     """Everything /play/locker/ shows."""
     state = standing(child, now)
@@ -290,15 +299,24 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
                 }
             )
         default = default_for(slot)
+        if default is not None:
+            # The boots: the first choice is the default boots, not "nothing".
+            empty_label = default.name
+            empty_preview = layers(state.hero, {})
+        else:
+            # The avatar as it is, without this slot's item. Without a hero
+            # there is nothing to show but tiles: the words alone.
+            empty_label = empty_choice(slot)
+            without = {k: v for k, v in state.worn.items() if k != slot}
+            empty_preview = layers(state.hero, without) if state.hero is not None else []
         slots.append(
             {
                 "slot": slot,
                 "label": label,
                 "options": options,
                 "empty": slot not in state.worn,
-                # The boots: the first choice is the default boots, not "nothing".
-                "empty_label": default.name if default else "",
-                "empty_preview": layers(state.hero, {}) if default else [],
+                "empty_label": empty_label,
+                "empty_preview": empty_preview,
             }
         )
     album = [
