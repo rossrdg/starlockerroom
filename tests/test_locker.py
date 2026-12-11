@@ -775,7 +775,18 @@ def test_one_heros_accessory_never_shows_on_the_other(kid, clock, art_dir) -> No
         ("/static/avatar/hero-2.webp", "Герой 2"),
         (None, "Капитанска лента"),
     ]
-    assert "accessory-armband-hero-1" not in page.content.decode()
+    other = "/static/avatar/accessories/accessory-armband-hero-1.webp"
+    for slot in page.context["slots"]:
+        for option in slot["options"]:
+            assert other not in [layer.url for layer in option["preview"]]
+        assert other not in [layer.url for layer in slot["empty_preview"]]
+    # Only the choice of hero 1 shows hero 1 with hero 1's armband.
+    heroes = {
+        e["hero"].content_id: [lay.url for lay in e["preview"]] for e in page.context["heroes"]
+    }
+    assert other in heroes["hero-1"]
+    assert other not in heroes["hero-2"]
+    assert page.content.decode().count("accessory-armband-hero-1") == 1
 
 
 def test_changing_the_hero_keeps_the_accessory_and_draws_it_for_the_new_one(
@@ -959,3 +970,141 @@ def test_the_empty_choice_takes_the_item_off(kid, clock, art_dir) -> None:
     assert (locker.background, locker.accessory, locker.kit) == ("", "", "kit-green")
     avatar = browser.get(reverse("locker:locker")).context["avatar"]
     assert [layer.url for layer in avatar] == [FIGURE, BOOTS]
+
+
+# --- Previews: the avatar as it is, with one thing changed (decisions.md) ------------
+
+
+def previews_of(page, name: str) -> dict[str, list]:
+    slot = slot_of(page, name)
+    return {o["item"].content_id: [layer.url for layer in o["preview"]] for o in slot["options"]}
+
+
+def dressed_with_pictures(kid, clock, art_dir, xp=490):  # level 6: the night stadium
+    child, browser = kid
+    give_xp(child, clock, xp)
+    for path in (
+        art_dir / "avatar" / "hero-1.webp",
+        art_dir / "avatar" / "hero-2.webp",
+        figure_file(art_dir, "kit-green", "hero-1"),
+        figure_file(art_dir, "kit-green", "hero-2"),
+        boots_file(art_dir, "boots-default"),
+        boots_file(art_dir, "boots-black"),
+        art_dir / "avatar" / "backgrounds" / "bg-training.webp",
+        art_dir / "avatar" / "backgrounds" / "bg-stadium-night.webp",
+        art_dir / "avatar" / "accessories" / "accessory-armband-hero-1.webp",
+        art_dir / "avatar" / "accessories" / "accessory-armband-hero-2.webp",
+    ):
+        webp(path, (768, 1024))
+    browser.post(reverse("locker:hero"), {"hero": "hero-1"})
+    for slot, item in (
+        ("background", "bg-training"),
+        ("kit", "kit-green"),
+        ("boots", "boots-black"),
+        ("accessory", "accessory-armband"),
+    ):
+        assert play(browser, "locker:wear", {"slot": slot, "item": item})[-1] == "Запазено."
+    return child, browser
+
+
+TRAINING = "/static/avatar/backgrounds/bg-training.webp"
+NIGHT = "/static/avatar/backgrounds/bg-stadium-night.webp"
+HERO_1 = "/static/avatar/hero-1.webp"
+DEFAULT_BOOTS = "/static/avatar/boots-default.webp"
+
+
+def test_each_choice_shows_the_avatar_with_only_that_changed(kid, clock, art_dir) -> None:
+    _child, browser = dressed_with_pictures(kid, clock, art_dir)
+    page = browser.get(reverse("locker:locker"))
+    backgrounds = previews_of(page, "background")
+    assert backgrounds["bg-training"] == [TRAINING, FIGURE, BOOTS, ARMBAND]
+    assert backgrounds["bg-stadium-night"] == [NIGHT, FIGURE, BOOTS, ARMBAND]
+    assert previews_of(page, "kit")["kit-green"] == [TRAINING, FIGURE, BOOTS, ARMBAND]
+    assert previews_of(page, "boots")["boots-black"] == [TRAINING, FIGURE, BOOTS, ARMBAND]
+    assert previews_of(page, "accessory")["accessory-armband"] == [
+        TRAINING,
+        FIGURE,
+        BOOTS,
+        ARMBAND,
+    ]
+
+
+def test_the_worn_choice_looks_like_the_avatar(kid, clock, art_dir) -> None:
+    _child, browser = dressed_with_pictures(kid, clock, art_dir)
+    page = browser.get(reverse("locker:locker"))
+    avatar = page.context["avatar"]
+    for slot in page.context["slots"]:
+        worn = [o for o in slot["options"] if o["worn"]]
+        assert len(worn) == 1
+        assert worn[0]["preview"] == avatar
+
+
+def test_the_empty_choices_take_off_only_their_own(kid, clock, art_dir) -> None:
+    _child, browser = dressed_with_pictures(kid, clock, art_dir)
+    page = browser.get(reverse("locker:locker"))
+    empty = {
+        slot["slot"]: [layer.url for layer in slot["empty_preview"]]
+        for slot in page.context["slots"]
+    }
+    assert empty == {
+        "background": [FIGURE, BOOTS, ARMBAND],
+        "kit": [TRAINING, HERO_1, BOOTS, ARMBAND],
+        "boots": [TRAINING, FIGURE, DEFAULT_BOOTS, ARMBAND],
+        "accessory": [TRAINING, FIGURE, BOOTS],
+    }
+
+
+def test_the_heroes_are_shown_dressed_as_now(kid, clock, art_dir) -> None:
+    _child, browser = dressed_with_pictures(kid, clock, art_dir)
+    page = browser.get(reverse("locker:locker"))
+    heroes = {
+        e["hero"].content_id: [lay.url for lay in e["preview"]] for e in page.context["heroes"]
+    }
+    assert heroes == {
+        "hero-1": [TRAINING, FIGURE, BOOTS, ARMBAND],
+        "hero-2": [
+            TRAINING,
+            "/static/avatar/figures/kit-green-hero-2.webp",
+            BOOTS,
+            "/static/avatar/accessories/accessory-armband-hero-2.webp",
+        ],
+    }
+
+
+def test_a_choice_without_a_picture_is_a_tile_on_the_avatar(kid, clock, art_dir) -> None:
+    _child, browser = dressed_with_pictures(kid, clock, art_dir, xp=680)  # level 7
+    page = browser.get(reverse("locker:locker"))
+    red = next(
+        o for o in slot_of(page, "kit")["options"] if o["item"].content_id == "kit-red-white"
+    )
+    assert red["unlocked"]
+    # No figure of the red-white kit yet: the hero, and the kit named on top.
+    assert [(lay.url, lay.name) for lay in red["preview"]] == [
+        (TRAINING, "Тренировъчно игрище"),
+        (HERO_1, "Герой 1"),
+        (None, "Червено-бял екип"),
+        (BOOTS, "Черни бутонки"),
+        (ARMBAND, "Капитанска лента"),
+    ]
+
+
+def test_without_a_hero_a_choice_is_the_item_alone(kid, clock, art_dir) -> None:
+    child, browser = kid
+    give_xp(child, clock, 330)
+    webp(art_dir / "avatar" / "backgrounds" / "bg-training.webp", (768, 1024))
+    browser.post(reverse("locker:wear"), {"slot": "accessory", "item": "accessory-armband"})
+    page = browser.get(reverse("locker:locker"))
+    assert previews_of(page, "background")["bg-training"] == [TRAINING]
+
+
+def test_no_unchecked_picture_reaches_a_preview_in_production(
+    kid, clock, art_dir, settings
+) -> None:
+    _child, browser = dressed_with_pictures(kid, clock, art_dir)
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    html = browser.get(reverse("locker:locker")).content.decode()
+    assert "/static/avatar/" not in html
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    html = browser.get(reverse("locker:locker")).content.decode()
+    for url in (TRAINING, NIGHT, FIGURE, BOOTS, ARMBAND, HERO_1):
+        assert url in html

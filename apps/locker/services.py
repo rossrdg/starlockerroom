@@ -278,8 +278,23 @@ def empty_choice(slot: str) -> str:
     }[slot]
 
 
+def try_on(state: Standing, slot: str, item: Reward) -> list[Picture]:
+    """The avatar as it is, with ``item`` in ``slot`` - what choosing it would show.
+
+    Without a hero there is nothing to dress: the item alone, as a tile or picture.
+    """
+    if state.hero is None:
+        return layers(None, {slot: item})
+    return layers(state.hero, {**state.worn, slot: item})
+
+
 def page(child: Child, now: dt.datetime) -> dict[str, Any]:
-    """Everything /play/locker/ shows."""
+    """Everything /play/locker/ shows.
+
+    Every preview is the avatar as it is now with one thing changed - the item
+    of that choice, nothing in its place, or another hero - so a choice never
+    seems to take off what is worn (decisions.md, the previews).
+    """
     state = standing(child, now)
     slots = []
     for slot, label in Reward.SLOTS.items():
@@ -293,7 +308,7 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
                     "item": item,
                     "unlocked": is_open,
                     "worn": state.worn.get(slot) == item,
-                    "preview": layers(state.hero, {slot: item}),
+                    "preview": try_on(state, slot, item),
                     "picture": picture(item),
                     "condition": condition_text(unlock_of(item)),
                 }
@@ -302,7 +317,8 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
         if default is not None:
             # The boots: the first choice is the default boots, not "nothing".
             empty_label = default.name
-            empty_preview = layers(state.hero, {})
+            without = {k: v for k, v in state.worn.items() if k != slot}
+            empty_preview = layers(state.hero, without)
         else:
             # The avatar as it is, without this slot's item. Without a hero
             # there is nothing to show but tiles: the words alone.
@@ -330,7 +346,10 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
     ]
     have, total = state.count(Reward.STICKER)
     return {
-        "heroes": [{"hero": hero, "picture": picture(hero)} for hero in offered_heroes()],
+        "heroes": [
+            {"hero": hero, "picture": picture(hero), "preview": layers(hero, state.worn)}
+            for hero in offered_heroes()
+        ],
         "hero": state.hero,
         "avatar": layers(state.hero, state.worn),
         "slots": slots,

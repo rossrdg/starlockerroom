@@ -21,8 +21,7 @@
           {% for entry in heroes %}
             <li>
               <label>
-                <img src="{{ entry.picture.url }}" alt="" loading="lazy" width="768" height="1024">
-                {% if entry.picture.unchecked %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}
+                {% include "locker/avatar.html" with layers=entry.preview %}
                 <input type="radio" name="hero" value="{{ entry.hero.content_id }}" aria-label="{{ entry.hero.name }}"{% if entry.hero == hero %} checked{% endif %} required>
               </label>
             </li>
