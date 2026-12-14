@@ -346,36 +346,36 @@ id = "kit-red-white-hero-1"
 item = "kit-red-white"
 hero = "hero-1"
 art = "avatar/figures/kit-red-white-hero-1.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-14"
+art_hash = "25f8abd75d17e59ebbf2ecefdf449c84dcfb574989e143453de948b1cf53428b"
 
 [[figure]]
 id = "kit-red-white-hero-2"
 item = "kit-red-white"
 hero = "hero-2"
 art = "avatar/figures/kit-red-white-hero-2.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-14"
+art_hash = "ab823a393006150bdac2f53fa4f6016305ed804496a50c9703f727d6a923a983"
 
 [[figure]]
 id = "kit-champion-hero-1"
 item = "kit-champion"
 hero = "hero-1"
 art = "avatar/figures/kit-champion-hero-1.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-14"
+art_hash = "38da580bfca07850976f310f72f150dd7fa15ef20426154d867de97ad9149ca0"
 
 [[figure]]
 id = "kit-champion-hero-2"
 item = "kit-champion"
 hero = "hero-2"
 art = "avatar/figures/kit-champion-hero-2.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-14"
+art_hash = "e524c8fb54da5a1820bb7e1b83e40c1d770e6b39adb64c3a2fc107d908c68f16"
 
 # --- Аксесоари: по един слой за всеки аксесоар и герой ----------------------
 # Ляга най-отгоре върху героя или фигурата на екипа му. id = <аксесоар>-<герой>.
@@ -418,3 +418,28 @@ art = "avatar/accessories/accessory-gloves-hero-2.webp"
 art_checked_by = "Росен"
 art_checked_on = "2026-12-10"
 art_hash = "b92fa1fba81b2b4be4b3f367d141c2ef9746026866858236e5efb380637b491e"
+
+# Добавено със scripts/art.py: kit-blue-white
+[[item]]
+id = "kit-blue-white"
+slot = "kit"
+name = "Синьо-бял екип"
+unlock = { kind = "level", n = 9 }
+
+[[figure]]
+id = "kit-blue-white-hero-1"
+item = "kit-blue-white"
+hero = "hero-1"
+art = "avatar/figures/kit-blue-white-hero-1.webp"
+art_checked_by = "Росен"
+art_checked_on = "2026-12-14"
+art_hash = "3faf5b5c169204c58b1d80db2d4149257b31d47e9dd8d22c7ba0f2e65bc2369f"
+
+[[figure]]
+id = "kit-blue-white-hero-2"
+item = "kit-blue-white"
+hero = "hero-2"
+art = "avatar/figures/kit-blue-white-hero-2.webp"
+art_checked_by = "Росен"
+art_checked_on = "2026-12-14"
+art_hash = "97a834910e0b086043273c065e4dbb9b4fa4291d02e511b80ee9b61d720f7d17"
