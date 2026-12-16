@@ -63,14 +63,14 @@
     </section>
   {% endfor %}
 
-  <section class="panel">
+  <section class="panel" id="album">
     <h2>{% blocktranslate with n=stickers total=stickers_total %}Албум · {{ n }} от {{ total }}{% endblocktranslate %}</h2>
     <ul class="album">
       {% for entry in album %}
         <li class="{% if entry.unlocked %}open{% else %}locked{% endif %}">
           {% if entry.unlocked and entry.picture.url %}
             {# The name is written on the sticker itself (decisions.md): only for screen readers here. #}
-            <img src="{{ entry.picture.url }}" alt="{{ entry.sticker.name }}" loading="lazy" width="512" height="512">
+            <a href="#{{ entry.anchor }}" class="sticker"><img src="{{ entry.picture.url }}" alt="{{ entry.sticker.name }}" loading="lazy" width="512" height="512"></a>
             {% if entry.picture.unchecked %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}
           {% else %}
             <span class="tile">{{ entry.sticker.name }}</span>
@@ -85,4 +85,21 @@
       {% endfor %}
     </ul>
   </section>
+
+  {# The gallery: a layer per open sticker, shown by :target - no script (decisions.md). #}
+  {% for entry in gallery %}
+    <div id="{{ entry.anchor }}" class="lightbox" role="dialog" aria-label="{{ entry.sticker.name }}">
+      <a href="#album" class="lightbox-shade" aria-hidden="true" tabindex="-1"></a>
+      <div class="lightbox-body">
+        <img src="{{ entry.picture.url }}" alt="{{ entry.sticker.name }}" loading="lazy" width="512" height="512">
+        {% if entry.picture.unchecked %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}
+        <p>{{ entry.sticker.description }}</p>
+        <nav>
+          {% if entry.previous %}<a href="#{{ entry.previous }}" class="arrow" aria-label="{% translate "Предишен стикер" %}">&lsaquo;</a>{% endif %}
+          <a href="#album" class="button">{% translate "Затвори" %}</a>
+          {% if entry.next %}<a href="#{{ entry.next }}" class="arrow" aria-label="{% translate "Следващ стикер" %}">&rsaquo;</a>{% endif %}
+        </nav>
+      </div>
+    </div>
+  {% endfor %}
 {% endblock %}

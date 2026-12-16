@@ -344,6 +344,15 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
         }
         for sticker in state.of_kind(Reward.STICKER)
     ]
+    # The gallery: open stickers whose picture can be shown, each with the one
+    # before and after it (round), so the arrows need no script.
+    gallery = [entry for entry in album if entry["unlocked"] and entry["picture"].url]
+    for entry in gallery:
+        entry["anchor"] = f"sticker-{entry['sticker'].content_id}"
+    many = len(gallery) > 1
+    for index, entry in enumerate(gallery):
+        entry["previous"] = gallery[index - 1]["anchor"] if many else None
+        entry["next"] = gallery[(index + 1) % len(gallery)]["anchor"] if many else None
     have, total = state.count(Reward.STICKER)
     return {
         "heroes": [
@@ -354,6 +363,7 @@ def page(child: Child, now: dt.datetime) -> dict[str, Any]:
         "avatar": layers(state.hero, state.worn),
         "slots": slots,
         "album": album,
+        "gallery": gallery,
         "stickers": have,
         "stickers_total": total,
     }
