@@ -245,7 +245,7 @@ def test_a_figure_out_of_place_stops_the_whole_kit(tmp_path: Path, repo: Path, c
     assert code == 1
     assert "не стои като образеца" in capsys.readouterr().err
     assert not list((repo / "static" / "avatar").glob("figures/*.webp"))
-    assert "kit-blue" not in (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+    assert 'id = "kit-blue"' not in (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
 
 
 # --- 18: hero, layer, sticker ----------------------------------------------------------

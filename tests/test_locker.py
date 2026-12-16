@@ -275,6 +275,58 @@ def test_the_album_shows_every_sticker_with_its_condition(kid, clock) -> None:
     assert "Най-добър стрийк: 1 от 3" in text
 
 
+def album_entry(html: str, name: str) -> str:
+    """The <li> of the album that holds this sticker's name or picture."""
+    album = html[html.index('<ul class="album">') :]
+    album = album[: album.index("</ul>")]
+    return next(li for li in album.split("<li ")[1:] if name in li)
+
+
+def sticker_picture(art_dir: Path, sticker: str) -> None:
+    webp(art_dir / "stickers" / f"{sticker}.webp", (512, 512))
+
+
+def test_an_open_sticker_with_a_picture_carries_its_name_on_the_picture(
+    kid, clock, art_dir, settings
+) -> None:
+    _child, browser = kid
+    play(browser, "progress:story", {"day": 1})  # Първа стъпка
+    sticker_picture(art_dir, "sticker-first-step")
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    entry = album_entry(browser.get(reverse("locker:locker")).content.decode(), "Първа стъпка")
+    assert 'alt="Първа стъпка"' in entry
+    assert "<strong>" not in entry
+    assert re.sub(r'alt="[^"]*"', "", entry).count("Първа стъпка") == 0  # not shown twice
+    assert "непроверена картинка" in entry
+    description = Reward.objects.get(content_id="sticker-first-step").description
+    assert description in entry
+
+
+def test_an_open_sticker_without_a_picture_keeps_its_name(kid, clock, settings, art_dir) -> None:
+    _child, browser = kid
+    play(browser, "progress:story", {"day": 1})
+    sticker_picture(art_dir, "sticker-first-step")  # unchecked
+    for serve_unverified, picture in ((False, True), (True, False)):
+        settings.SERVE_UNVERIFIED_CONTENT = serve_unverified
+        if not picture:
+            (art_dir / "stickers" / "sticker-first-step.webp").unlink()
+        entry = album_entry(browser.get(reverse("locker:locker")).content.decode(), "Първа стъпка")
+        assert '<span class="tile">Първа стъпка</span>' in entry
+        assert "<strong>Първа стъпка</strong>" in entry
+        assert "<img" not in entry
+
+
+def test_a_locked_sticker_is_a_tile_with_its_name_and_condition(kid, art_dir, settings) -> None:
+    _child, browser = kid
+    sticker_picture(art_dir, "sticker-whole-season")
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    entry = album_entry(browser.get(reverse("locker:locker")).content.decode(), "Цял сезон")
+    assert '<span class="tile">Цял сезон</span>' in entry
+    assert "<strong>Цял сезон</strong>" in entry
+    assert "Започнати дни: 0 от 30" in entry
+    assert "<img" not in entry
+
+
 def test_locked_items_show_their_level(kid) -> None:
     _child, browser = kid
     text = browser.get(reverse("locker:locker")).content.decode()

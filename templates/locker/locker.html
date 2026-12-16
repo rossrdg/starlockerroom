@@ -69,12 +69,13 @@
       {% for entry in album %}
         <li class="{% if entry.unlocked %}open{% else %}locked{% endif %}">
           {% if entry.unlocked and entry.picture.url %}
-            <img src="{{ entry.picture.url }}" alt="" loading="lazy" width="512" height="512">
+            {# The name is written on the sticker itself (decisions.md): only for screen readers here. #}
+            <img src="{{ entry.picture.url }}" alt="{{ entry.sticker.name }}" loading="lazy" width="512" height="512">
             {% if entry.picture.unchecked %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}
           {% else %}
             <span class="tile">{{ entry.sticker.name }}</span>
+            <strong>{{ entry.sticker.name }}</strong>
           {% endif %}
-          <strong>{{ entry.sticker.name }}</strong>
           {% if entry.unlocked %}
             <span class="muted">{{ entry.sticker.description }}</span>
           {% else %}
