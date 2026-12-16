@@ -170,15 +170,15 @@ security updates — поправките за уязвимости идват �
 числата:
 
 | Папка | Формат | Лимит на файл |
-| --- | --- | --- |
-| `static/avatar/` | WebP с прозрачност, еднакъв размер в пиксели | 80 KB |
-| `static/stickers/` | WebP | 40 KB |
-| `static/items/` | WebP | 25 KB |
-| `static/img/` | WebP | 150 KB |
-| `static/pwa/` | PNG | 50 KB |
-| `static/icons/` | SVG | 4 KB |
-| `static/fonts/` | WOFF2 | 120 KB |
-| общо `static/` | | 8 MB |
+| --- | --- |---------------|
+| `static/avatar/` | WebP с прозрачност, еднакъв размер в пиксели | 80 KB         |
+| `static/stickers/` | WebP | 64 KB         |
+| `static/items/` | WebP | 25 KB         |
+| `static/img/` | WebP | 150 KB        |
+| `static/pwa/` | PNG | 50 KB         |
+| `static/icons/` | SVG | 4 KB          |
+| `static/fonts/` | WOFF2 | 120 KB        |
+| общо `static/` | | 8 MB          |
 
 JPG, GIF, ICO и подобни не се допускат никъде. Картинка извън тези папки е
 грешка. SVG без `<script>`, обработчици на събития, външни връзки и вградени

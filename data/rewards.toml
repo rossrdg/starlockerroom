@@ -151,9 +151,9 @@ name = "Първа стъпка"  # ИМЕ: чернова
 description = "Започна първия си ден."
 unlock = { kind = "days", n = 1 }
 art = "stickers/sticker-first-step.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "b54ea65fc9d9c0cff8b6a13f2e0defa1af143b6f9a6fd976b5dc76b95b46fc1f"
 
 [[sticker]]
 id = "sticker-warm-up"
@@ -161,9 +161,9 @@ name = "Загрявка"  # ИМЕ: чернова
 description = "Три дни в играта."
 unlock = { kind = "days", n = 3 }
 art = "stickers/sticker-warm-up.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "6c2d874b7f14378f650784df30dcacb7b6eca775d96c9ff6566ad033992ee142"
 
 [[sticker]]
 id = "sticker-first-week"
@@ -171,9 +171,9 @@ name = "Първа седмица"  # ИМЕ: чернова
 description = "Седем започнати дни."
 unlock = { kind = "days", n = 7 }
 art = "stickers/sticker-first-week.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "4792c30034c1e4ed521aea219edb3f0f6271031f610ba293cd95e6b72ff3a862"
 
 [[sticker]]
 id = "sticker-two-weeks"
@@ -181,9 +181,9 @@ name = "Две седмици"  # ИМЕ: чернова
 description = "Четиринадесет започнати дни."
 unlock = { kind = "days", n = 14 }
 art = "stickers/sticker-two-weeks.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "8aa4beb0f4afb55ca2fe798f57a70105f9f9b06c3e1318c55dc9ccedb868b8b9"
 
 [[sticker]]
 id = "sticker-three-weeks"
@@ -191,9 +191,9 @@ name = "Три седмици"  # ИМЕ: чернова
 description = "Двадесет и един започнати дни."
 unlock = { kind = "days", n = 21 }
 art = "stickers/sticker-three-weeks.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "50ba067439b0483037d3c7fa158910d15306586ff0ae728124117ce300b57a5f"
 
 [[sticker]]
 id = "sticker-whole-season"
@@ -201,9 +201,9 @@ name = "Цял сезон"  # ИМЕ: чернова
 description = "Всичките дни на сезона."
 unlock = { kind = "days", n = 30 }
 art = "stickers/sticker-whole-season.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "677b233577053dead345cd37c3848ad71ce7be46bc46fb1cc024239087b837e6"
 
 [[sticker]]
 id = "sticker-spark"
@@ -211,9 +211,9 @@ name = "Огънче"  # ИМЕ: чернова
 description = "Три дни подред."
 unlock = { kind = "streak", n = 3 }
 art = "stickers/sticker-spark.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "ebad587748c4fef3c24cbf77c10059ae4bfc2cbec6b287bc3d625614c63fbf7c"
 
 [[sticker]]
 id = "sticker-no-pause"
@@ -221,9 +221,9 @@ name = "Седмица без пауза"  # ИМЕ: чернова
 description = "Седем дни подред."
 unlock = { kind = "streak", n = 7 }
 art = "stickers/sticker-no-pause.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "31042b867ed3b6479058dc0febc168fb6fa3fb6fcfb2c7b870d380a14dd95f02"
 
 [[sticker]]
 id = "sticker-iron-will"
@@ -231,9 +231,9 @@ name = "Желязна воля"  # ИМЕ: чернова
 description = "Четиринадесет дни подред."
 unlock = { kind = "streak", n = 14 }
 art = "stickers/sticker-iron-will.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "1983256fb61a741fa74541ce52a9b08a050cb4dfa21ce362aff0dea28aede77d"
 
 [[sticker]]
 id = "sticker-unstoppable"
@@ -241,9 +241,9 @@ name = "Неудържим"  # ИМЕ: чернова
 description = "Двадесет и един дни подред."
 unlock = { kind = "streak", n = 21 }
 art = "stickers/sticker-unstoppable.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "6a25e35c09b9f5920a6247afc7fd9880a79e7e9c763c2af68de000dd8a7c99c7"
 
 [[sticker]]
 id = "sticker-first-right"
@@ -251,9 +251,9 @@ name = "Пръв верен отговор"  # ИМЕ: чернова
 description = "Отговори вярно на въпроса на деня."
 unlock = { kind = "quiz_correct", n = 1 }
 art = "stickers/sticker-first-right.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "d02b685add5ef278fdfa09a69ced59e292ba37efeb7c5eef8b8fbf33dcc5964b"
 
 [[sticker]]
 id = "sticker-sharp-mind"
@@ -261,9 +261,9 @@ name = "Умна глава"  # ИМЕ: чернова
 description = "Пет верни отговора."
 unlock = { kind = "quiz_correct", n = 5 }
 art = "stickers/sticker-sharp-mind.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "a7a4cae136ed7a732bddf0b9cdceef4903a018bfec799ae018d4f51aef4f73a6"
 
 [[sticker]]
 id = "sticker-tactician"
@@ -271,9 +271,9 @@ name = "Тактик"  # ИМЕ: чернова
 description = "Десет верни отговора."
 unlock = { kind = "quiz_correct", n = 10 }
 art = "stickers/sticker-tactician.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "c02cc9c341684627dff5b3085176dff18275ae547009643c657b47369a948985"
 
 [[sticker]]
 id = "sticker-coach-on-the-pitch"
@@ -281,9 +281,9 @@ name = "Треньор на терена"  # ИМЕ: чернова
 description = "Двадесет верни отговора."
 unlock = { kind = "quiz_correct", n = 20 }
 art = "stickers/sticker-coach-on-the-pitch.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "b7e259aeb3b7f136363dee41bdb18a11d476764f7d1fe81123556c2614857468"
 
 [[sticker]]
 id = "sticker-good-habit"
@@ -291,9 +291,9 @@ name = "Добър навик"  # ИМЕ: чернова
 description = "Пет дни с отчетени навици."
 unlock = { kind = "habits", n = 5 }
 art = "stickers/sticker-good-habit.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "dabe8111ba53a6fe537683a7df8b69f8aba1125d0cf2ee0d174998022a947120"
 
 [[sticker]]
 id = "sticker-pro-routine"
@@ -301,9 +301,9 @@ name = "Режим на професионалист"  # ИМЕ: чернова
 description = "Петнадесет дни с отчетени навици."
 unlock = { kind = "habits", n = 15 }
 art = "stickers/sticker-pro-routine.webp"
-art_checked_by = ""
-art_checked_on = ""
-art_hash = ""
+art_checked_by = "Росен"
+art_checked_on = "2026-12-16"
+art_hash = "e63b2102846ec0b05c4bff95707d38f4146f7675a0f32e81f72f3e81a91edeb5"
 
 # --- По подразбиране: какво носи героят, докато слотът е празен -------------
 # Не е награда: без условие, не се брои, не е в албума. Героите и фигурите на
