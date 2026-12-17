@@ -117,9 +117,9 @@ def test_svg_with_internal_references_passes(static: Path) -> None:
 
 def test_file_over_its_category_limit_is_refused(static: Path) -> None:
     path = save_noise(static / "stickers" / "huge.webp", 200)
-    assert path.stat().st_size > 40 * KB
+    assert path.stat().st_size > 64 * KB
     problems = check_images.check_static(static)
-    assert any("huge.webp" in p and "лимитът за static/stickers/ е 40 KB" in p for p in problems)
+    assert any("huge.webp" in p and "лимитът за static/stickers/ е 64 KB" in p for p in problems)
 
 
 def test_image_in_an_unknown_folder_is_refused(static: Path) -> None:

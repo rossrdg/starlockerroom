@@ -275,6 +275,58 @@ def test_the_album_shows_every_sticker_with_its_condition(kid, clock) -> None:
     assert "Най-добър стрийк: 1 от 3" in text
 
 
+def album_entry(html: str, name: str) -> str:
+    """The <li> of the album that holds this sticker's name or picture."""
+    album = html[html.index('<ul class="album">') :]
+    album = album[: album.index("</ul>")]
+    return next(li for li in album.split("<li ")[1:] if name in li)
+
+
+def sticker_picture(art_dir: Path, sticker: str) -> None:
+    webp(art_dir / "stickers" / f"{sticker}.webp", (512, 512))
+
+
+def test_an_open_sticker_with_a_picture_carries_its_name_on_the_picture(
+    kid, clock, art_dir, settings
+) -> None:
+    _child, browser = kid
+    play(browser, "progress:story", {"day": 1})  # Първа стъпка
+    sticker_picture(art_dir, "sticker-first-step")
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    entry = album_entry(browser.get(reverse("locker:locker")).content.decode(), "Първа стъпка")
+    assert 'alt="Първа стъпка"' in entry
+    assert "<strong>" not in entry
+    assert re.sub(r'alt="[^"]*"', "", entry).count("Първа стъпка") == 0  # not shown twice
+    assert "непроверена картинка" in entry
+    description = Reward.objects.get(content_id="sticker-first-step").description
+    assert description in entry
+
+
+def test_an_open_sticker_without_a_picture_keeps_its_name(kid, clock, settings, art_dir) -> None:
+    _child, browser = kid
+    play(browser, "progress:story", {"day": 1})
+    sticker_picture(art_dir, "sticker-first-step")  # unchecked
+    for serve_unverified, picture in ((False, True), (True, False)):
+        settings.SERVE_UNVERIFIED_CONTENT = serve_unverified
+        if not picture:
+            (art_dir / "stickers" / "sticker-first-step.webp").unlink()
+        entry = album_entry(browser.get(reverse("locker:locker")).content.decode(), "Първа стъпка")
+        assert '<span class="tile">Първа стъпка</span>' in entry
+        assert "<strong>Първа стъпка</strong>" in entry
+        assert "<img" not in entry
+
+
+def test_a_locked_sticker_is_a_tile_with_its_name_and_condition(kid, art_dir, settings) -> None:
+    _child, browser = kid
+    sticker_picture(art_dir, "sticker-whole-season")
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    entry = album_entry(browser.get(reverse("locker:locker")).content.decode(), "Цял сезон")
+    assert '<span class="tile">Цял сезон</span>' in entry
+    assert "<strong>Цял сезон</strong>" in entry
+    assert "Започнати дни: 0 от 30" in entry
+    assert "<img" not in entry
+
+
 def test_locked_items_show_their_level(kid) -> None:
     _child, browser = kid
     text = browser.get(reverse("locker:locker")).content.decode()
@@ -1113,3 +1165,79 @@ def test_no_unchecked_picture_reaches_a_preview_in_production(
     html = browser.get(reverse("locker:locker")).content.decode()
     for url in (TRAINING, NIGHT, FIGURE, BOOTS, ARMBAND, HERO_1):
         assert url in html
+
+
+# --- The sticker gallery: a layer per open sticker, by :target, no script ------------
+
+
+def open_three(kid, art_dir, settings):
+    """Day 1 and the right answer open two stickers; a third day opens a third."""
+    child, browser = kid
+    play(browser, "progress:story", {"day": 1})  # Първа стъпка
+    play(browser, "progress:quiz", {"day": 1, "option": "b"})  # Пръв верен отговор
+    for sticker in ("sticker-first-step", "sticker-first-right", "sticker-whole-season"):
+        sticker_picture(art_dir, sticker)
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    return child, browser
+
+
+def lightbox(html: str, anchor: str) -> str:
+    start = html.index(f'<div id="{anchor}" class="lightbox"')
+    return html[start : html.index("</nav>", start)]
+
+
+def test_an_open_sticker_opens_in_a_layer_with_its_description(
+    kid, clock, art_dir, settings
+) -> None:
+    _child, browser = open_three(kid, art_dir, settings)
+    html = browser.get(reverse("locker:locker")).content.decode()
+    assert '<a href="#sticker-sticker-first-step" class="sticker">' in html
+    layer = lightbox(html, "sticker-sticker-first-step")
+    assert 'role="dialog" aria-label="Първа стъпка"' in layer
+    assert 'alt="Първа стъпка"' in layer
+    description = Reward.objects.get(content_id="sticker-first-step").description
+    assert f"<p>{description}</p>" in layer
+    # Closing goes back to the album, not to the top of the page.
+    assert '<a href="#album" class="button">Затвори</a>' in layer
+    assert '<section class="panel" id="album">' in html
+    assert "непроверена картинка" in layer  # DEBUG: unchecked, shown with the sign
+
+
+def test_the_arrows_go_round_the_open_stickers(kid, clock, art_dir, settings) -> None:
+    _child, browser = open_three(kid, art_dir, settings)
+    page = browser.get(reverse("locker:locker"))
+    gallery = [(e["anchor"], e["previous"], e["next"]) for e in page.context["gallery"]]
+    first, right = "sticker-sticker-first-step", "sticker-sticker-first-right"
+    assert gallery == [(first, right, right), (right, first, first)]
+    layer = lightbox(page.content.decode(), first)
+    assert f'<a href="#{right}" class="arrow" aria-label="Следващ стикер">' in layer
+    assert f'<a href="#{right}" class="arrow" aria-label="Предишен стикер">' in layer
+
+
+def test_one_open_sticker_has_no_arrows(kid, clock, art_dir, settings) -> None:
+    _child, browser = kid
+    play(browser, "progress:story", {"day": 1})
+    sticker_picture(art_dir, "sticker-first-step")
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    html = browser.get(reverse("locker:locker")).content.decode()
+    layer = lightbox(html, "sticker-sticker-first-step")
+    assert 'class="arrow"' not in layer
+    assert "Затвори" in layer
+
+
+def test_locked_and_pictureless_stickers_do_not_open(kid, clock, art_dir, settings) -> None:
+    _child, browser = open_three(kid, art_dir, settings)
+    (art_dir / "stickers" / "sticker-first-right.webp").unlink()
+    html = browser.get(reverse("locker:locker")).content.decode()
+    assert 'id="sticker-sticker-whole-season"' not in html  # locked, though pictured
+    assert 'id="sticker-sticker-first-right"' not in html  # open, no picture
+    assert 'href="#sticker-sticker-first-right"' not in html
+    assert html.count('class="lightbox"') == 1
+
+
+def test_in_production_an_unchecked_sticker_does_not_open(kid, clock, art_dir, settings) -> None:
+    _child, browser = open_three(kid, art_dir, settings)
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    page = browser.get(reverse("locker:locker"))
+    assert page.context["gallery"] == []
+    assert 'class="lightbox"' not in page.content.decode()

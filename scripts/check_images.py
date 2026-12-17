@@ -33,7 +33,7 @@ CATEGORIES = {
     c.folder: c
     for c in (
         Category("avatar", frozenset({".webp"}), 80 * KB, "WEBP"),
-        Category("stickers", frozenset({".webp"}), 40 * KB, "WEBP"),
+        Category("stickers", frozenset({".webp"}), 64 * KB, "WEBP"),
         Category("img", frozenset({".webp"}), 150 * KB, "WEBP"),
         Category("pwa", frozenset({".png"}), 50 * KB, "PNG"),
         Category("icons", frozenset({".svg"}), 4 * KB, None),
