@@ -6,22 +6,11 @@
 {% block content %}
   <p><a href="{% url 'progress:stories' %}">{% translate "Назад към историите" %}</a></p>
 
-  {# The story only: no question, no form, no XP (decisions.md, "Истории"). #}
+  {# The story only: no sources, no question, no form, no XP (decisions.md, "Истории"). #}
   <section class="panel story">
     <p class="muted">{% blocktranslate with n=day.number %}Ден {{ n }}{% endblocktranslate %}</p>
     <h1>{{ day.title }}</h1>
     <p class="muted">{{ day.hero }}</p>
     {{ day.body|linebreaks }}
   </section>
-
-  {% if day.sources %}
-    <section class="panel">
-      <h2>{% translate "Научи още" %}</h2>
-      <ul class="plain">
-        {% for source in day.sources %}
-          <li><a href="{{ source }}" rel="noopener noreferrer" target="_blank">{{ source }}</a></li>
-        {% endfor %}
-      </ul>
-    </section>
-  {% endif %}
 {% endblock %}
