@@ -45,6 +45,6 @@ id = "d"
 text = "Когато тичаш по-бързо от защитника"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "0320e400f1473357f892cfef147f0f68c4a03a74d70131f686de3d7d81ccabb1"

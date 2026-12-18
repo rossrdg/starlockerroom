@@ -52,6 +52,6 @@ id = "d"
 text = "Да стои до вратата"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "db54090f8679997a249eeae1617509cf74266340b663b37a3360826c5f26d1c1"

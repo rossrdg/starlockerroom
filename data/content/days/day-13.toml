@@ -60,6 +60,6 @@ id = "d"
 text = "Челси"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "055d6914cc24dbc9fb950f0020476f26d20aacda3e11652cd6bd7520b075119c"

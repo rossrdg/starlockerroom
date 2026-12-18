@@ -52,6 +52,6 @@ id = "d"
 text = "Роналдо"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "8587b1a6f997cd60fa3ab301620f16885987408cd9f920b0633a661d0e0bb1e9"

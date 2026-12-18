@@ -44,6 +44,6 @@ id = "d"
 text = "На 18"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "c2149d86168bbc07aeb7075a51841a7e50332bbe1d9a31d03621c56ae73bcc71"

@@ -42,6 +42,6 @@ id = "d"
 text = "С дрибъл покрай вратаря"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "273184fd01789588873058c73c2f74d72b9bcb45839088542dc903e13873a991"

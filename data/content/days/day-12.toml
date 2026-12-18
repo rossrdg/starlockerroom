@@ -63,6 +63,6 @@ id = "d"
 text = "Правило за засада"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "fa30600d6fba00a3bba1a808dd6b365a5f8c957d4882e8d56ee1a26089048142"

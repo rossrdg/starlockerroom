@@ -53,6 +53,6 @@ id = "d"
 text = "Тактика за отбрана"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "dd52b6e23a0b50a7306e7bf8af4385a1b19c3730ba6f41fe1d6a16322d73b40c"
