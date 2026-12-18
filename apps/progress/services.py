@@ -174,6 +174,61 @@ def card(progress: Standing) -> list[dict]:
     ]
 
 
+@dataclass(frozen=True)
+class StoryEntry:
+    """One day of the season on the stories page."""
+
+    number: int
+    #: Reached by the child: day 1 to the day open today (or the last one started).
+    reached: bool
+    #: The day, if the child may read it now: reached and served. A reached day
+    #: whose text was edited after review is not served until it is verified again.
+    day: Day | None
+
+
+@dataclass(frozen=True)
+class Shelf:
+    """The stories page: every day of the season, the reached ones open."""
+
+    entries: list[StoryEntry]
+    total: int
+
+    @property
+    def opened(self) -> int:
+        return sum(1 for entry in self.entries if entry.day is not None)
+
+
+def stories(child: Child, now: dt.datetime) -> Shelf:
+    """Days 1 to the day reached, to read again. Reading them gives nothing."""
+    records = history(child)
+    reached = rules.reached_day(records, state_of(records, game_date(now), available_from()))
+    served = {
+        day.number: day
+        for day in Day.objects.prefetch_related("options").for_child(
+            serve_unverified=settings.SERVE_UNVERIFIED_CONTENT
+        )
+    }
+    total = _game()["season"]["days"]
+    return Shelf(
+        entries=[
+            StoryEntry(
+                number=number,
+                reached=number <= reached,
+                day=served.get(number) if number <= reached else None,
+            )
+            for number in range(1, total + 1)
+        ],
+        total=total,
+    )
+
+
+def story(child: Child, now: dt.datetime, number: int) -> Day | None:
+    """One reached and served day, or None - never a day ahead of the child."""
+    return next(
+        (entry.day for entry in stories(child, now).entries if entry.number == number), None
+    )
+
+
 @dataclass
 class Award:
     """What one action gave - or why it gave nothing."""

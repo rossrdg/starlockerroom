@@ -38,6 +38,13 @@
     {% include part.template with data=part.data %}
   {% endfor %}
 
+  <div class="panel">
+    <p>
+      <a href="{% url 'progress:stories' %}">{% translate "Истории" %}</a>
+      · {% blocktranslate with n=stories.opened total=stories.total %}{{ n }} от {{ total }}{% endblocktranslate %}
+    </p>
+  </div>
+
   {% with today=progress.today day=progress.day %}
     {% if today.screen == "season_over" %}
       <div class="panel">

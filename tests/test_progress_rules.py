@@ -322,3 +322,47 @@ def test_the_bonus_repeats_every_seven_days_and_the_count_keeps_growing(
     count: int, bonus: int
 ) -> None:
     assert rules.streak_bonus(count, BONUS) == bonus
+
+
+# --- The stories the child has reached (decisions.md, "Истории") -------------------
+
+
+def test_nothing_is_reached_before_the_first_day() -> None:
+    state = rules.today([], D1, {}, SEASON)
+    assert state.screen is Screen.WAITING
+    assert rules.reached_day([], state) == 0
+
+
+def test_the_day_open_today_is_reached_before_its_story_is_read() -> None:
+    assert rules.reached_day([], rules.today([], D1, ALL, SEASON)) == 1
+    history = reading(1, 2, 3)
+    assert rules.reached_day(history, rules.today(history, day(4), ALL, SEASON)) == 4
+
+
+def test_a_week_away_only_postpones_the_next_day() -> None:
+    history = reading(1, 2, 3, 4, 5)
+    assert rules.reached_day(history, rules.today(history, day(12), ALL, SEASON)) == 6
+
+
+def test_while_waiting_the_last_started_day_is_reached() -> None:
+    history = reading(1, 2)
+    only_two = {1: dt.date.min, 2: dt.date.min}
+    state = rules.today(history, day(3), only_two, SEASON)
+    assert state.screen is Screen.WAITING
+    assert rules.reached_day(history, state) == 2
+
+
+def test_after_the_season_every_day_stays_reached() -> None:
+    history = reading(*range(1, SEASON + 1))
+    state = rules.today(history, day(SEASON + 10), ALL, SEASON)
+    assert state.screen is Screen.SEASON_OVER
+    assert rules.reached_day(history, state) == SEASON
+
+
+def test_only_stories_reach_a_day() -> None:
+    history = [
+        Record(Kind.HABITS, D1, xp=10),
+        Record(Kind.STREAK_BONUS, D1, xp=10),
+        Record(Kind.STORY, D1, None),
+    ]
+    assert rules.reached_day(history, Today(Screen.WAITING)) == 0

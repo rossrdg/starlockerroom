@@ -60,7 +60,7 @@ XP, нива, стрийк, карта на играча с шест показ�
 config/      settings, clock, зареждане и валидация на game.toml
 apps/accounts   родител (User), деца, вход, съгласие, права и изтриване — независимо
 apps/content    дни, клипове, каталогът на наградите   — не зависи от нищо
-apps/progress   /play/, XP, нива, стрийк, показатели    — зависи от content и accounts
+apps/progress   /play/, XP, нива, стрийк, показатели, истории — зависи от content и accounts
 apps/locker     /play/locker/: герой, аватар, стикери  — зависи от progress
 data/        game.toml, rewards.toml, content/days, content/clips, legal, nicknames.toml
 scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py

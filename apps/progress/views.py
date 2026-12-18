@@ -61,6 +61,7 @@ def play(request: HttpRequest) -> HttpResponse:
                 and (progress.today.clip_done or progress.clip is None)
             ),
             "habits_form": HabitsForm(habits=_habits()),
+            "stories": services.stories(request.child, now),
             "extensions": [
                 {
                     "template": extension.play_template,
@@ -164,3 +165,28 @@ def video(request: HttpRequest) -> HttpResponse:
     response = FileResponse(video_path(clip).open("rb"), content_type="video/mp4")
     response["Cache-Control"] = "private, max-age=3600"
     return response
+
+
+@require_safe
+@never_cache
+@child_required
+def stories(request: HttpRequest) -> HttpResponse:
+    """Every day of the season; the reached ones open to read again."""
+    return render(
+        request, "progress/stories.html", {"shelf": services.stories(request.child, clock.now())}
+    )
+
+
+@require_safe
+@never_cache
+@child_required
+def stories_day(request: HttpRequest, number: int) -> HttpResponse:
+    """One story again: the text and its sources. No question, no form, no XP.
+
+    A day ahead of the child is 404 - the same answer as a day that does not
+    exist, so the address tells nothing.
+    """
+    day = services.story(request.child, clock.now(), number)
+    if day is None:
+        raise Http404
+    return render(request, "progress/story.html", {"day": day})
