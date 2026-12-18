@@ -138,11 +138,12 @@ def test_a_locked_day_shows_its_number_only(content, kid) -> None:
     assert Day.objects.get(number=2).title not in html
 
 
-def test_the_story_page_has_the_text_and_sources_but_not_the_question(content, kid) -> None:
+def test_the_story_page_has_the_text_only(content, kid) -> None:
     day = Day.objects.prefetch_related("options").get(number=1)
     html = story(kid, 1).content.decode()
     assert day.title in html
-    assert day.sources and all(source in html for source in day.sources)
+    assert day.sources and not any(source in html for source in day.sources)
+    assert "Научи още" not in html
     assert day.quiz_question not in html
     assert all(option.text not in html for option in day.options.all())
     assert "<form" not in html
