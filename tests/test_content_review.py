@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import shutil
 from pathlib import Path
 
@@ -26,6 +27,16 @@ def content_copy(tmp_path: Path) -> Path:
     return target
 
 
+def without_sources(content: Path, number: int) -> Path:
+    """Empty one day's sources in a copy, so the test never depends on which
+    real days still wait for a source."""
+    path = content / "days" / f"day-{number:02d}.toml"
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"^sources = \[.*?\]$", "sources = []", text, count=1, flags=re.M | re.S)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 def sign_off(path: Path, day: Day, *, by: str = "Rosen", digest: str | None = None) -> None:
     """Write a review block by hand, the way verify_content would."""
     text = path.read_text(encoding="utf-8")
@@ -43,10 +54,11 @@ def sign_off(path: Path, day: Day, *, by: str = "Rosen", digest: str | None = No
 
 
 def test_a_day_without_sources_cannot_be_verified(content_copy: Path) -> None:
+    path = without_sources(content_copy, 1)
     load_content(content_copy)
     day_one = Day.objects.get(number=1)
     assert day_one.sources == []
-    sign_off(content_copy / "days" / "day-01.toml", day_one)
+    sign_off(path, day_one)
 
     problems = []
     with pytest.raises(ContentError) as error:
@@ -55,10 +67,15 @@ def test_a_day_without_sources_cannot_be_verified(content_copy: Path) -> None:
     assert any("needs at least one source" in problem for problem in problems)
 
 
-def test_verify_command_refuses_a_day_without_sources() -> None:
-    call_command("load_content")
+def test_verify_command_refuses_a_day_without_sources(content_copy: Path, settings) -> None:
+    # On a copy: if the refusal ever stopped working, the command would sign
+    # the real file in the repo.
+    settings.CONTENT_DIR = content_copy
+    settings.CONTENT_DAYS_DIR = content_copy / "days"
+    path = without_sources(content_copy, 1)
     with pytest.raises(CommandError, match="няма източници"):
         call_command("verify_content", "--day", "1", "--by", "Rosen")
+    assert 'reviewed_by = ""' in path.read_text(encoding="utf-8")
 
 
 def test_verify_command_refuses_an_unknown_day() -> None:
