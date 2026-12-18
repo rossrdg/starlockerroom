@@ -43,6 +43,6 @@ id = "d"
 text = "Три"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "bbe62818daa778f4c4c98735ecc4bd506a38eb18cf2cc81974137ada7746d8c8"

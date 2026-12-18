@@ -61,6 +61,6 @@ id = "d"
 text = "Треньорите"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "b6c648decdfbdc51102575edbf66b941339c94e8441917c501d8e134b882da19"

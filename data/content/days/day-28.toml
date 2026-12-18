@@ -62,6 +62,6 @@ id = "d"
 text = "Само дава пасове"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "26b48a240376dfca8700f8aac4ad4b979020a12d612832029b080b4386f14e33"

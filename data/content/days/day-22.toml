@@ -58,6 +58,6 @@ id = "d"
 text = "Франция"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "9d4f25cc967d9097878bcc8b5446f9c47ec1199675e69435c745b0096320cd44"

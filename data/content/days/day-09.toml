@@ -58,6 +58,6 @@ id = "d"
 text = "Да пасуваш само напред"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "ff57c2c8657811c2c8e71f251dbe1451a4d9546446b5f4f30a91162d0b3442fe"

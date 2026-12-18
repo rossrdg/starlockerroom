@@ -53,6 +53,6 @@ id = "d"
 text = "Да подаваш зад гърба си"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "f1ba1d45864ea74eb55c7e2e0f484a7974ad6eb31b57dc1f888b4668968bf9ae"

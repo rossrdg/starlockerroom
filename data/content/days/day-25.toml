@@ -43,6 +43,6 @@ id = "d"
 text = "Беше повторена"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "e62da2a86169a3d30972659e8ccdcd781270fa6a88520a300ca946e684bc9e3e"

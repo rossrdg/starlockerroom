@@ -59,6 +59,6 @@ id = "d"
 text = "1996"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "0d4d81d4e1ad92c22c85f314f68c1db4103c6b20ceab8ccbb8381ad553a53469"

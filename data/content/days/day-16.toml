@@ -57,6 +57,6 @@ id = "d"
 text = "С глава след свободен удар"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "2fbf7504e8237e1c5c73224682f0da3812fad5316c9ae8c5c1f261dbb8d384f1"

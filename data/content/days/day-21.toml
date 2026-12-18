@@ -53,6 +53,6 @@ id = "d"
 text = "Милан"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "0c52b0e980f16c0af52d305434cd5bd0415072e3d5dc0cead79e5d015887b2fc"

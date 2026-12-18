@@ -60,6 +60,6 @@ id = "d"
 text = "Аржентина"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Росен"
+reviewed_on = "2026-12-18"
+reviewed_hash = "93498f9a2a19391b694e519be7f4a3e3be0f76da8a8052d2431a17255095e0aa"
