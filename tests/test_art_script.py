@@ -7,6 +7,7 @@ are replaced where a test is about something else, and tested on their own.
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import sys
 import tomllib
@@ -540,6 +541,7 @@ def layer_of(repo: Path, item: str, hero: str) -> Image.Image:
 
 
 def test_an_accessory_is_a_layer_for_each_hero(tmp_path: Path, repo: Path, capsys) -> None:
+    before = (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
     one = source(tmp_path, "a1.png", with_band(figure()))
     two = source(tmp_path, "a2.png", with_band(figure()))
     args = ["accessory", "accessory-armband", f"hero-1={one}", f"hero-2={two}"]
@@ -553,7 +555,16 @@ def test_an_accessory_is_a_layer_for_each_hero(tmp_path: Path, repo: Path, capsy
     assert layer.getpixel((340, 600))[3] == 0  # the body below stays the hero's
     assert layer.getpixel((390, 200))[3] == 0  # the head
     assert check_images.check_static(repo / "static") == []
-    assert 'art_checked_by = ""' in (repo / "data" / "rewards.toml").read_text(encoding="utf-8")
+    # The catalogue is not touched, and the new pictures are never "checked":
+    # whatever the owner signed was another file. Works whether or not the
+    # real catalogue has already been checked (the lesson in the state notes).
+    assert (repo / "data" / "rewards.toml").read_text(encoding="utf-8") == before
+    figures = {f["id"]: f for f in catalogue(repo)["figure"]}
+    for hero in ("hero-1", "hero-2"):
+        entry = figures[f"accessory-armband-{hero}"]
+        written = repo / "static" / entry["art"]
+        digest = hashlib.sha256(written.read_bytes()).hexdigest()
+        assert not (entry.get("art_checked_by") and entry.get("art_hash") == digest)
 
 
 def test_one_hero_at_a_time(tmp_path: Path, repo: Path) -> None:
