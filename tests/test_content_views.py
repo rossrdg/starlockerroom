@@ -115,6 +115,8 @@ def test_the_video_view_serves_the_file_from_outside_the_repo(
 
 
 def test_an_unverified_day_is_not_served_in_production(staff_client: Client, settings) -> None:
+    # Day 1 is made unverified here, so the test holds after the owner signs it.
+    Day.objects.filter(number=1).update(reviewed_by="", reviewed_hash="")
     settings.SERVE_UNVERIFIED_CONTENT = False
     assert staff_client.get(reverse("content:day-detail", args=[1])).status_code == 404
 

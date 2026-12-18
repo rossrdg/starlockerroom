@@ -20,10 +20,22 @@ pytestmark = pytest.mark.django_db
 REAL_CONTENT = Path(settings.CONTENT_DIR)
 
 
+REVIEW_BLOCK = re.compile(r"^\[review\]\n.*\Z", re.M | re.S)
+UNSIGNED = '[review]\nreviewed_by = ""\nreviewed_on = ""\nreviewed_hash = ""\n'
+
+
 @pytest.fixture
 def content_copy(tmp_path: Path) -> Path:
+    """A copy of the real content with every sign-off taken off.
+
+    The rules are tested from a known start - nothing verified - so the tests
+    hold whether or not the owner has already signed the real days.
+    """
     target = tmp_path / "content"
     shutil.copytree(REAL_CONTENT, target)
+    for path in (target / "days").glob("day-*.toml"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(REVIEW_BLOCK.sub(UNSIGNED, text, count=1), encoding="utf-8")
     return target
 
 
@@ -153,17 +165,14 @@ def test_a_hash_that_is_not_a_digest_is_refused(content_copy: Path) -> None:
 # --- 12: loading never signs anything off ---------------------------------
 
 
-def test_loading_never_marks_anything_as_verified() -> None:
-    call_command("load_content")
+def test_loading_never_marks_anything_as_verified(content_copy: Path) -> None:
+    before = {p.name: p.read_bytes() for p in (content_copy / "days").glob("day-*.toml")}
+    load_content(content_copy)
+    assert Day.objects.count() > 0
     assert not any(day.is_verified for day in Day.objects.all())
     assert Day.objects.exclude(reviewed_by="").count() == 0
-
-
-def test_the_shipped_content_starts_unverified() -> None:
-    """Историите са писани от AI и не са сверени. Всички дни тръгват непроверени."""
-    call_command("load_content")
-    assert Day.objects.count() > 0
-    assert all(not day.is_verified for day in Day.objects.all())
+    after = {p.name: p.read_bytes() for p in (content_copy / "days").glob("day-*.toml")}
+    assert after == before, "зареждането не пише във файловете"
 
 
 # --- 10: unverified content never reaches a child in production ------------
