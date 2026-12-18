@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Истории" %} · StarLockerRoom{% endblock %}
+
+{% block content %}
+  <p><a href="{% url 'progress:play' %}">{% translate "Към деня" %}</a></p>
+  <h1>{% translate "Истории" %}</h1>
+  <p class="muted">{% blocktranslate with n=shelf.opened total=shelf.total %}Отворени {{ n }} от {{ total }}. Всеки нов ден отваря нова история.{% endblocktranslate %}</p>
+
+  <section class="panel">
+    <ul class="plain">
+      {% for entry in shelf.entries %}
+        {% if entry.day %}
+          <li>
+            <span class="muted">{% blocktranslate with n=entry.number %}Ден {{ n }}{% endblocktranslate %}</span>
+            · <a href="{% url 'progress:stories-day' entry.number %}">{{ entry.day.title }}</a>
+            <br><span class="muted">{{ entry.day.hero }}</span>
+          </li>
+        {% elif entry.reached %}
+          {# Reached, but its text was edited and waits for review again. #}
+          <li class="muted">{% blocktranslate with n=entry.number %}Ден {{ n }}{% endblocktranslate %} · {% translate "скоро отново" %}</li>
+        {% else %}
+          {# Locked: the number only - the title would be a hint for that day's question. #}
+          <li class="muted">{% blocktranslate with n=entry.number %}Ден {{ n }}{% endblocktranslate %} · {% translate "заключено" %}</li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

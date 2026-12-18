@@ -16,6 +16,8 @@ Decisions behind the rules: docs/decisions.md, slice 5. In short:
   neither counts nor breaks); days on which no new day could be had through no
   fault of the child (waiting for review, the season over) are not missed.
 * Levels and the card are computed from the history, never stored.
+* The stories a child may read again are days 1 to the day reached - also
+  computed, never stored.
 """
 
 from __future__ import annotations
@@ -189,6 +191,24 @@ def refusal(
             return Refusal.NO_VIDEO
         return Refusal.DONE if state.clip_done else None
     return Refusal.DONE if state.quiz_done else None
+
+
+# --- The stories the child has reached ---------------------------------------------
+
+
+def reached_day(history: Iterable[Record], state: Today) -> int:
+    """The highest day of content the child has reached; 0 before the first.
+
+    The day open today counts before its story is read: /play/ already shows
+    it. While waiting and after the season it is the last day started. Days
+    come one by one, so every day up to this one was on /play/ once - a week
+    away only postpones the next. Decision: docs/decisions.md, "Истории".
+    """
+    started = max(
+        (r.day_number for r in history if r.kind is Kind.STORY and r.day_number is not None),
+        default=0,
+    )
+    return max(started, state.day_number or 0)
 
 
 # --- XP and the card -------------------------------------------------------------
