@@ -286,7 +286,10 @@ def test_75_an_unverified_rule_is_not_served_in_production(copy: Path, settings)
     assert [rule.number for rule in rules_for_child()] == [1]
     settings.SERVE_UNVERIFIED_CONTENT = True
     (Path(settings.ART_DIR) / "rules" / "rule-1.webp").unlink()
-    assert [rule.number for rule in rules_for_child()] == [1]
+    # While unverified content is served (DEBUG), every rule shows - even without a picture.
+    assert [rule.number for rule in rules_for_child()] == sorted(
+        Rule.objects.values_list("number", flat=True)
+    )
 
 
 # --- Slice 8d, behaviours 83-84 and 90: where the points sit ---------------------------
@@ -338,8 +341,10 @@ def test_84_the_same_place_written_otherwise_is_the_same_rule(copy: Path) -> Non
     assert Rule.objects.get(number=1).is_verified
 
 
-def test_90_every_point_of_rule_1_has_its_place() -> None:
-    data = tomllib.loads(rule_file(REAL_CONTENT).read_text(encoding="utf-8"))
-    for point in data["point"]:
-        assert 0 <= point["x"] <= 100
-        assert 0 <= point["y"] <= 100
+def test_90_every_point_of_every_rule_has_its_place_and_picture() -> None:
+    for path in sorted((REAL_CONTENT / "rules").glob("rule-*.toml")):
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        assert (REAL_STATIC / "rules" / f"{data['id']}.webp").is_file(), path.name
+        for point in data["point"]:
+            assert 0 <= point["x"] <= 100, (path.name, point["number"])
+            assert 0 <= point["y"] <= 100, (path.name, point["number"])
