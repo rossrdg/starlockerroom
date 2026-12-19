@@ -1,0 +1,25 @@
+{% load i18n %}
+<section class="panel">
+  <p class="muted">{% translate "Следобед · Днес тренирах" %}</p>
+  {% if training_done %}
+    <p class="badge ok">{% translate "Отчетено за днес" %}</p>
+  {% else %}
+    <form method="post" action="{% url 'progress:training' %}">
+      {% csrf_token %}
+      <fieldset class="habit">
+        <legend>{% translate "Какво прави днес - с отбора или сам?" %}</legend>
+        {% for choice in form.activities %}
+          <p class="check">{{ choice.tag }} <label for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label></p>
+        {% endfor %}
+      </fieldset>
+      <p class="muted">{% translate "Отметни само каквото наистина си правил. Повече отметки не носят повече точки." %}</p>
+      <button type="submit">{% translate "Отчети" %}</button>
+    </form>
+    {# Its own form: a tick and a rest day never travel together from this page. #}
+    <form method="post" action="{% url 'progress:training' %}">
+      {% csrf_token %}
+      <input type="hidden" name="rest" value="on">
+      <button type="submit" class="link">{% translate "Днес почивах" %}</button>
+    </form>
+  {% endif %}
+</section>

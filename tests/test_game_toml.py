@@ -15,6 +15,10 @@ REAL_GAME_TOML = Path(settings.GAME_CONFIG_PATH).read_text(encoding="utf-8")
 THRESHOLDS = next(line for line in REAL_GAME_TOML.splitlines() if line.startswith("xp_thresholds"))
 
 
+#: The line with the skills of "Днес тренирах", whatever they are today.
+SKILLS = next(line for line in REAL_GAME_TOML.splitlines() if line.startswith("skills"))
+
+
 def write(tmp_path: Path, text: str) -> Path:
     path = tmp_path / "game.toml"
     path.write_text(text, encoding="utf-8")
@@ -112,6 +116,16 @@ def test_application_refuses_to_start_without_game_toml(start_app, tmp_path: Pat
         ("days = 30", "days = 0", r"season\.days"),
         (THRESHOLDS, "xp_thresholds = [0, 30.5, 100]", "whole numbers"),
         (THRESHOLDS, "xp_thresholds = [0]", "at least 2"),
+        # Slice 8b, behaviour 61: the afternoon's XP and its pool of points.
+        ("training = 16", "", r"xp\.action\.training"),
+        ("training = 16", "training = 0", r"xp\.action\.training"),
+        ("pool = 2", "", r"training\.pool"),
+        ("pool = 2", "pool = 0", r"training\.pool"),
+        ("pool = 2", "pool = 1.5", r"training\.pool"),
+        (SKILLS, "", r"training\.skills"),
+        (SKILLS, "skills = []", r"training\.skills"),
+        (SKILLS, 'skills = ["dribble", "dribble"]', r"training\.skills"),
+        (SKILLS, 'skills = ["dribble", "heading"]', r"training\.skills"),
     ],
 )
 def test_a_broken_key_of_the_daily_cycle_is_named(

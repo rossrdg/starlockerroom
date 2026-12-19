@@ -218,9 +218,11 @@ def test_8_the_question_waits_for_the_story(content, kid, child) -> None:
 
 
 def test_8a_after_the_story_comes_the_question_and_nothing_else(content, kid) -> None:
+    """The afternoon is "Днес тренирах" now (slice 8b) - never a clip again."""
     html = read(kid, 1)
     assert "Вечер · Въпрос" in html
-    for gone in ("Следобед", "Гледах", "<video", "Клип"):
+    assert "Следобед · Днес тренирах" in html
+    for gone in ("Гледах", "<video", "Клип"):
         assert gone not in html
 
 
@@ -511,7 +513,10 @@ def test_21_the_card_grows_from_actions_only(content, kid, clock) -> None:
 
 
 def test_8a_the_card_shows_six_numbers_nothing_locked(content, kid) -> None:
-    """Slice 8a, behaviour 53 (replaces 22): the four skills stay at 40 until 8b."""
+    """Slice 8a, behaviour 53 (replaces 22): six numbers from the start, none locked.
+
+    The four skills grow from "Днес тренирах" since slice 8b (behaviours 63, 65).
+    """
     card = kid.get(reverse("progress:play")).context["card"]
     assert [(s["name"], s["value"]) for s in card] == [
         ("dribble", 40),
@@ -611,6 +616,7 @@ def test_28_answers_are_kept_nowhere(content, kid, child) -> None:
         "xp",
         "correct",
         "stat",
+        "parts",
         "created_at",
     }
     for action in actions(child):

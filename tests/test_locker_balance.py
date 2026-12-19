@@ -5,9 +5,9 @@ the real data/game.toml. Change a threshold in either file so that the locker
 stops making sense, and this fails - like the curve of the levels does.
 
 Measured when written (200 children each): a perfect child gets all 16
-stickers and 9 items (11 with the weekly clips, dropped in slice 8a; the items of
-levels 11 and 12 wait for slice 8b); a typical child 13-16 stickers
-(median 15) and 8-9 items; a weak child 11-14 stickers and 7-8 items. The album
+stickers and every item (the afternoon of slice 8b brought back levels 11 and
+12 after the clips went in 8a); a typical child 13-16 stickers (median 15) and
+all items but one or two; a weak child 11-15 stickers and all but two or three. The album
 is generous - decisions.md, slice 7, says so and leaves the tuning to after the
 pilot.
 """
@@ -70,17 +70,9 @@ def test_every_sticker_is_reachable() -> None:
     assert set(at_the_end(PERFECT, "sticker")) == {total}
 
 
-#: Slice 8a, behaviour 58: the items above level 10 wait for slice 8b, whose
-#: afternoon XP brings a perfect child past level 10 again.
-WAITING_FOR_8B = 10
-
-
-def test_every_item_up_to_level_10_is_reachable() -> None:
-    items = catalogue()["item"]
-    up_to_10 = sum(1 for _id, unlock in items if unlock.n <= WAITING_FOR_8B)
-    assert set(at_the_end(PERFECT, "item")) == {up_to_10}
-    waiting = [content_id for content_id, unlock in items if unlock.n > WAITING_FOR_8B]
-    assert waiting, "nothing waits for 8b any more - give the full catalogue back its test"
+def test_every_item_is_reachable() -> None:
+    """Slice 8b, behaviour 72 (replaces 58): the items of levels 11 and 12 too."""
+    assert set(at_the_end(PERFECT, "item")) == {len(catalogue()["item"])}
 
 
 def test_a_weak_child_still_fills_part_of_the_locker() -> None:

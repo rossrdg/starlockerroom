@@ -17,10 +17,11 @@ from apps.progress.rules import Kind, Record, Refusal, Screen, Today
 D1 = dt.date(2026, 12, 7)
 ALL = dict.fromkeys(range(1, 31), dt.date.min)
 SEASON = 30
-XP = {"story": 10, "quiz": 25, "habits": 10}
+XP = {"story": 10, "quiz": 25, "habits": 10, "training": 16}
 BONUS = {"3": 10, "5": 20, "7": 40}
 THRESHOLDS = [0, 30, 100, 200, 330, 490, 680, 900, 1150, 1430, 1740, 2080, 2450, 2850, 3280]
 NAMES = ["dribble", "shooting", "passing", "speed", "discipline", "game_iq"]
+SKILLS = ["dribble", "shooting", "passing", "speed"]
 
 
 def day(n: int) -> dt.date:
@@ -139,15 +140,23 @@ def playing(**flags: bool) -> Today:
         (Today(Screen.WAITING), Kind.HABITS, None, None),
         (playing(habits_done=True), Kind.HABITS, None, Refusal.DONE),
         (Today(Screen.SEASON_OVER), Kind.HABITS, None, Refusal.NOT_PLAYING),
+        # Slice 8b, behaviour 64: the afternoon is like the habits.
+        (playing(), Kind.TRAINING, None, None),
+        (Today(Screen.WAITING), Kind.TRAINING, None, None),
+        (playing(habits_done=True), Kind.TRAINING, None, None),
+        (playing(training_done=True), Kind.TRAINING, None, Refusal.DONE),
+        (playing(training_done=True), Kind.HABITS, None, None),
+        (Today(Screen.SEASON_OVER), Kind.TRAINING, None, Refusal.NOT_PLAYING),
     ],
 )
 def test_what_the_child_may_do(state, kind, day_number, expected) -> None:
     assert rules.refusal(state, kind, day_number) is expected
 
 
-def test_nobody_asks_for_a_streak_bonus() -> None:
+@pytest.mark.parametrize("kind", [Kind.STREAK_BONUS, Kind.TRAINING_STAT])
+def test_nobody_asks_for_what_the_rules_give(kind: Kind) -> None:
     with pytest.raises(ValueError, match="never asked for"):
-        rules.refusal(playing(), Kind.STREAK_BONUS, 4)
+        rules.refusal(playing(), kind, 4)
 
 
 # --- XP and the card (behaviours 7, 9, 10, 11, 19-21) -----------------------------
@@ -160,6 +169,7 @@ def test_nobody_asks_for_a_streak_bonus() -> None:
         (Kind.QUIZ, True, 25),
         (Kind.QUIZ, False, 12),
         (Kind.HABITS, True, 10),
+        (Kind.TRAINING, True, 16),
     ],
 )
 def test_xp_of_each_action(kind: Kind, correct: bool, xp: int) -> None:
@@ -171,6 +181,11 @@ def test_a_streak_bonus_has_no_action_xp() -> None:
         rules.action_xp(Kind.STREAK_BONUS, XP, 2)
 
 
+def test_a_trained_skill_has_no_action_xp() -> None:
+    with pytest.raises(ValueError, match="training_parts"):
+        rules.action_xp(Kind.TRAINING_STAT, XP, 2)
+
+
 @pytest.mark.parametrize(
     ("kind", "correct", "stat"),
     [
@@ -178,26 +193,34 @@ def test_a_streak_bonus_has_no_action_xp() -> None:
         (Kind.QUIZ, False, None),
         (Kind.HABITS, True, "discipline"),
         (Kind.STORY, True, None),
+        (Kind.TRAINING, True, None),
     ],
 )
 def test_which_stat_an_action_feeds(kind, correct, stat) -> None:
     assert rules.action_stat(kind, correct) == stat
 
 
-def test_nothing_feeds_the_four_skills_yet() -> None:
-    """Slice 8a, behaviour 53: until "Днес тренирах" (8b) they stay at the start."""
+def test_only_the_afternoon_feeds_the_four_skills() -> None:
+    """Slice 8b (replaces 53): an action feeds game_iq or discipline, never a skill."""
     fed = {
         rules.action_stat(kind, correct)
         for kind in Kind
-        if kind is not Kind.STREAK_BONUS
+        if kind not in (Kind.STREAK_BONUS, Kind.TRAINING_STAT)
         for correct in (True, False)
     }
-    assert fed.isdisjoint({"dribble", "shooting", "passing", "speed"})
+    assert fed.isdisjoint(SKILLS)
 
 
 def test_there_is_no_clip_any_more() -> None:
-    """Slice 8a, behaviour 51: the day is the story, the question and the habits."""
-    assert {kind.value for kind in Kind} == {"story", "quiz", "habits", "streak_bonus"}
+    """Slice 8a, behaviour 51; slice 8b adds the afternoon - never a clip."""
+    assert {kind.value for kind in Kind} == {
+        "story",
+        "quiz",
+        "habits",
+        "streak_bonus",
+        "training",
+        "training_stat",
+    }
     assert {kind.value for kind in rules.DAY_KINDS} == {"story", "quiz"}
 
 
@@ -235,7 +258,7 @@ def test_the_card_starts_at_40_grows_by_one_and_stops_at_100() -> None:
         Record(Kind.QUIZ, day(3), 3, correct=False),
         *[Record(Kind.HABITS, day(n), stat="discipline") for n in range(1, 80)],
     ]
-    card = rules.stats(history, NAMES, 40, 100, 1)
+    card = rules.stats(history, NAMES, 40, 100, 1, 12)
     assert card == {
         "dribble": 40,
         "shooting": 40,
@@ -368,3 +391,89 @@ def test_only_stories_reach_a_day() -> None:
         Record(Kind.STORY, D1, None),
     ]
     assert rules.reached_day(history, Today(Screen.WAITING)) == 0
+
+
+# --- "Днес тренирах" (slice 8b, behaviours 62-64) ---------------------------------
+
+
+@pytest.mark.parametrize(("count", "parts"), [(1, 1), (2, 2), (3, 6), (4, 12), (5, 60)])
+def test_parts_make_any_split_exact(count: int, parts: int) -> None:
+    assert rules.parts_per_point(count) == parts
+
+
+@pytest.mark.parametrize(
+    ("ticked", "shares"),
+    [
+        (["dribble"], {"dribble": 24}),
+        (["dribble", "passing"], {"dribble": 12, "passing": 12}),
+        (["speed", "dribble", "passing"], {"dribble": 8, "passing": 8, "speed": 8}),
+        (SKILLS, dict.fromkeys(SKILLS, 6)),
+        # Two activities of one skill are one skill: ticking more gives nothing more.
+        (["dribble", "dribble"], {"dribble": 24}),
+        (["dribble", "dribble", "passing"], {"dribble": 12, "passing": 12}),
+        ([], {}),
+    ],
+)
+def test_the_pool_is_split_evenly(ticked: list[str], shares: dict[str, int]) -> None:
+    """Behaviour 62: a pool of 2 points is 24 parts, whatever the number of skills."""
+    split = rules.training_parts(ticked, SKILLS, 2)
+    assert split == shares
+    assert not split or sum(split.values()) == 2 * 12
+
+
+def test_only_a_skill_of_the_afternoon_takes_a_share() -> None:
+    with pytest.raises(ValueError, match="game_iq"):
+        rules.training_parts(["dribble", "game_iq"], SKILLS, 2)
+
+
+def trained(on: dt.date, **parts: int) -> list[Record]:
+    return [
+        Record(Kind.TRAINING, on, xp=16),
+        *[Record(Kind.TRAINING_STAT, on, stat=skill, parts=n) for skill, n in parts.items()],
+    ]
+
+
+def test_the_card_shows_the_whole_points_of_the_parts() -> None:
+    """Behaviour 63: 8 + 8 parts is one point; the 4 left wait for the next time."""
+    history = [*trained(D1, dribble=8, passing=8, speed=8), *trained(day(2), dribble=8)]
+    card = rules.stats(history, NAMES, 40, 100, 1, 12)
+    assert (card["dribble"], card["passing"], card["shooting"]) == (41, 40, 40)
+    history += trained(day(3), dribble=8)
+    assert rules.stats(history, NAMES, 40, 100, 1, 12)["dribble"] == 42
+
+
+def test_the_parts_stop_at_100_and_mix_with_the_other_actions() -> None:
+    history = [
+        *[r for n in range(1, 40) for r in trained(day(n), shooting=24)],
+        Record(Kind.QUIZ, D1, 1, correct=True, stat="game_iq"),
+    ]
+    card = rules.stats(history, NAMES, 40, 100, 1, 12)
+    assert (card["shooting"], card["game_iq"], card["dribble"]) == (100, 41, 40)
+
+
+def test_a_rest_day_is_reported_and_feeds_nothing() -> None:
+    history = trained(D1)
+    assert rules.today(history, D1, ALL, SEASON).training_done
+    assert not rules.today(history, day(2), ALL, SEASON).training_done
+    assert rules.stats(history, NAMES, 40, 100, 1, 12) == dict.fromkeys(NAMES, 40)
+
+
+@pytest.mark.parametrize(
+    ("history", "on", "screen"),
+    [
+        ([], D1, Screen.PLAY),
+        ([read(1, D1)], D1, Screen.PLAY),
+        ([], D1, Screen.WAITING),
+        ([read(n, day(n)) for n in range(1, SEASON + 1)], day(SEASON + 1), Screen.SEASON_OVER),
+    ],
+)
+def test_training_today_is_seen_on_every_screen(history, on, screen) -> None:
+    """Behaviour 64: reported once per calendar date, before the story, while waiting."""
+    available = {} if screen is Screen.WAITING else ALL
+    state = rules.today([*history, *trained(on)], on, available, SEASON)
+    assert (state.screen, state.training_done) == (screen, True)
+
+
+def test_the_afternoon_does_not_keep_the_streak() -> None:
+    history = [read(1, D1), *trained(day(2)), *trained(day(3)), *trained(day(4))]
+    assert rules.streak(history, day(4), ALL, SEASON, 1) == 0

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import tomllib
 from io import StringIO
 from pathlib import Path
 
@@ -11,12 +12,14 @@ from django.conf import settings
 from django.core.management import CommandError, call_command
 
 from apps.content.loading import ContentError, read_content
-from apps.content.models import Day, Habit, QuizOption
+from apps.content.models import Day, Habit, QuizOption, TrainingActivity
 from apps.content.services import load_content
 
 pytestmark = pytest.mark.django_db
 
 REAL_CONTENT = Path(settings.CONTENT_DIR)
+#: The stats "Днес тренирах" may feed (game.toml, training.skills).
+SKILLS = settings.GAME["training"]["skills"]
 
 
 @pytest.fixture
@@ -33,7 +36,7 @@ def day_file(root: Path, number: int) -> Path:
 
 def problems_of(root: Path) -> list[str]:
     with pytest.raises(ContentError) as error:
-        read_content(root)
+        read_content(root, SKILLS)
     return error.value.problems
 
 
@@ -195,7 +198,7 @@ def test_check_fails_on_broken_toml(content_copy: Path, settings_factory=None) -
     path = day_file(content_copy, 1)
     path.write_text("[story\nhero = 1", encoding="utf-8")
     with pytest.raises(ContentError):
-        read_content(content_copy)
+        read_content(content_copy, SKILLS)
 
 
 def test_command_reports_every_problem_at_once(content_copy: Path) -> None:
@@ -229,3 +232,110 @@ def test_the_report_does_not_mention_clips(check: bool) -> None:
 def test_require_media_is_gone() -> None:
     with pytest.raises(CommandError, match="unrecognized arguments"):
         call_command("load_content", "--check", "--require-media")
+
+
+# --- Slice 8b, behaviours 59-60: the activities of "Днес тренирах" ---------------
+
+
+def training_file(root: Path) -> Path:
+    return root / "training.toml"
+
+
+def replace_in(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_the_activities_load_once_and_feed_the_skills(content_copy: Path) -> None:
+    first = load_content(content_copy)
+    second = load_content(content_copy)
+    assert first.activities == second.activities == TrainingActivity.objects.count() > 0
+    fed = set(TrainingActivity.objects.values_list("stat", flat=True))
+    assert fed == set(SKILLS)
+
+
+def test_the_real_skills_are_the_four_with_no_other_action() -> None:
+    """The question feeds game_iq, the habits discipline; the afternoon the rest."""
+    from apps.progress.rules import HABITS_STAT, QUIZ_STAT
+
+    assert QUIZ_STAT not in SKILLS
+    assert HABITS_STAT not in SKILLS
+    names = settings.GAME["stats"]["names"]
+    assert set(SKILLS) == set(names) - {QUIZ_STAT, HABITS_STAT}
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "named"),
+    [
+        ('stat = "speed"\ntext = "Бягах', 'stat = "game_iq"\ntext = "Бягах', "feeds game_iq"),
+        ('stat = "speed"\ntext = "Бягах', 'stat = "heading"\ntext = "Бягах', "feeds heading"),
+        ('id = "juggling"', 'id = "dribbling"', "dribbling is used twice"),
+        ('id = "juggling"', 'id = ""', "has no id"),
+        ("Жонглирах с топката", "", "juggling has no text"),
+        ("Жонглирах с топката", "Жонглирах \U0001f600", "juggling text contains an emoji"),
+    ],
+)
+def test_a_broken_activity_is_named(content_copy: Path, old: str, new: str, named: str) -> None:
+    replace_in(training_file(content_copy), old, new)
+    assert any(named in problem for problem in problems_of(content_copy))
+
+
+def test_every_skill_needs_an_activity(content_copy: Path) -> None:
+    path = training_file(content_copy)
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('stat = "speed"', 'stat = "passing"'),
+        encoding="utf-8",
+    )
+    assert any("no activity feeds speed" in problem for problem in problems_of(content_copy))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "[[activity]]\n", 'activity = "dribbling"\n', "activity = [1]\n"],
+)
+def test_the_file_needs_activities(content_copy: Path, text: str) -> None:
+    training_file(content_copy).write_text(text, encoding="utf-8")
+    assert problems_of(content_copy)
+
+
+def test_the_training_file_is_required(content_copy: Path) -> None:
+    training_file(content_copy).unlink()
+    assert any("training activities" in problem for problem in problems_of(content_copy))
+
+
+def test_a_loaded_activity_never_changes_its_stat(content_copy: Path) -> None:
+    """Behaviour 60: the history keeps the stat, so an id keeps its stat for good."""
+    load_content(content_copy)
+    replace_in(
+        training_file(content_copy),
+        'stat = "dribble"\ntext = "Жонглирах',
+        'stat = "passing"\ntext = "Жонглирах',
+    )
+    with pytest.raises(ContentError) as error:
+        load_content(content_copy)
+    assert any("juggling" in problem and "dribble" in problem for problem in error.value.problems)
+    assert TrainingActivity.objects.get(content_id="juggling").stat == "dribble"
+
+
+def test_an_activity_may_go_and_its_text_may_change(content_copy: Path) -> None:
+    """Behaviour 60: nothing in a child's history names the activity."""
+    load_content(content_copy)
+    path = training_file(content_copy)
+    text = path.read_text(encoding="utf-8")
+    start = text.index('[[activity]]\nid = "juggling"')
+    end = text.index("[[activity]]", start + 1)
+    path.write_text(
+        text[:start] + text[end:].replace("Бягах спринтове", "Бягах кратки спринтове"),
+        encoding="utf-8",
+    )
+    load_content(content_copy)
+    assert not TrainingActivity.objects.filter(content_id="juggling").exists()
+    assert TrainingActivity.objects.get(content_id="sprints").text == "Бягах кратки спринтове"
+
+
+def test_the_report_counts_the_activities() -> None:
+    out = StringIO()
+    call_command("load_content", "--check", stdout=out)
+    real = tomllib.loads(training_file(REAL_CONTENT).read_text(encoding="utf-8"))
+    assert f"{len(real['activity'])} дейности" in out.getvalue()

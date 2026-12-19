@@ -4,20 +4,22 @@ Every action of the child goes through :func:`act`. It locks the child's row,
 so two requests of the same child (a double click, two tabs) run one after the
 other and the second sees what the first wrote; the unique constraints on
 progress.Action are the last line behind that. The client sends only *what* was
-done ("read", option "b", "reported"); how much it is worth is
+done ("read", option "b", "reported", the ids of the ticked activities); how much
+it is worth is
 decided here and in apps.progress.rules - never by the client.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from apps.accounts.models import Child
-from apps.content.models import Day
+from apps.content.models import Day, TrainingActivity
 from apps.progress import extensions, rules
 from apps.progress.labels import STAT_LABELS
 from apps.progress.models import Action
@@ -39,6 +41,7 @@ def history(child: Child) -> list[Record]:
             xp=action.xp,
             correct=action.correct,
             stat=action.stat or None,
+            parts=action.parts,
         )
         for action in child.actions.all()
     ]
@@ -76,6 +79,20 @@ def streak_of(records: list[Record], on: dt.date, available: dict[int, dt.date])
     )
 
 
+def card_of(records: list[Record]) -> dict[str, int]:
+    """The six stats computed from ``records`` with the balance of game.toml."""
+    game = _game()
+    stats_config = game["stats"]
+    return rules.stats(
+        records,
+        stats_config["names"],
+        stats_config["start_value"],
+        stats_config["max_value"],
+        stats_config["points_per_action"],
+        rules.parts_per_point(len(game["training"]["skills"])),
+    )
+
+
 def today_for(child: Child, now: dt.datetime) -> rules.Today:
     return state_of(history(child), game_date(now), available_from())
 
@@ -97,19 +114,12 @@ def standing(child: Child, now: dt.datetime) -> Standing:
     records = history(child)
     on = game_date(now)
     available = available_from()
-    stats_config = game["stats"]
     return Standing(
         today=state_of(records, on, available),
         level=rules.level(rules.total_xp(records), game["levels"]["xp_thresholds"]),
         max_level=len(game["levels"]["xp_thresholds"]),
         streak=streak_of(records, on, available),
-        stats=rules.stats(
-            records,
-            stats_config["names"],
-            stats_config["start_value"],
-            stats_config["max_value"],
-            stats_config["points_per_action"],
-        ),
+        stats=card_of(records),
         season=game["season"]["number"],
     )
 
@@ -206,6 +216,8 @@ class Award:
     level_up: int | None = None
     streak: int | None = None
     bonus: int = 0
+    #: "Днес тренирах": the stats whose whole points went up, by how much.
+    grown: dict[str, int] = field(default_factory=dict)
     rows: list[Action] = field(default_factory=list)
     #: What became new elsewhere because of this action - the locker (slice 7).
     news: list[str] = field(default_factory=list)
@@ -215,6 +227,39 @@ class UnknownOption(ValueError):
     """The answer is not one of the day's options - a forged form, not a wrong answer."""
 
 
+class UnknownActivity(ValueError):
+    """A ticked activity that is not in the list - a forged form."""
+
+
+def _trained(child: Child, on: dt.date, now: dt.datetime, ticked: Sequence[str]) -> list[Action]:
+    """One row per trained skill: its share of the pool, in parts. A rest day: none.
+
+    Only the skills are kept, never which activities were ticked.
+    """
+    game = _game()
+    feeds = dict(
+        TrainingActivity.objects.filter(content_id__in=ticked).values_list("content_id", "stat")
+    )
+    unknown = set(ticked) - set(feeds)
+    if unknown:
+        raise UnknownActivity(", ".join(sorted(unknown)))
+    shares = rules.training_parts(
+        feeds.values(), game["training"]["skills"], game["training"]["pool"]
+    )
+    return [
+        Action(
+            child=child,
+            kind=Kind.TRAINING_STAT.value,
+            on_date=on,
+            xp=0,
+            stat=skill,
+            parts=parts,
+            created_at=now,
+        )
+        for skill, parts in shares.items()
+    ]
+
+
 def act(
     child: Child,
     kind: Kind,
@@ -222,8 +267,13 @@ def act(
     *,
     day_number: int | None = None,
     option_id: str | None = None,
+    activities: Sequence[str] = (),
 ) -> Award:
-    """Do one thing of the daily cycle for ``child`` at ``now``."""
+    """Do one thing of the daily cycle for ``child`` at ``now``.
+
+    For "Днес тренирах" ``activities`` are the ids of the ticked activities;
+    none means "Днес почивах" - the same XP, nothing on the card.
+    """
     game = _game()
     with transaction.atomic():
         Child.objects.select_for_update().only("pk").get(pk=child.pk)
@@ -261,6 +311,9 @@ def act(
             )
         ]
 
+        if kind is Kind.TRAINING:
+            rows.extend(_trained(child, on, now, activities))
+
         award = Award(xp=xp, stat=stat, correct=correct if kind is Kind.QUIZ else None)
         if kind is Kind.STORY:
             started = [*records, Record(Kind.STORY, on, day_number)]
@@ -297,8 +350,16 @@ def act(
                 xp=row.xp,
                 correct=row.correct,
                 stat=row.stat or None,
+                parts=row.parts,
             )
             for row in rows
         ]
+        if kind is Kind.TRAINING:
+            before_card, after_card = card_of(records), card_of([*records, *written])
+            award.grown = {
+                name: after_card[name] - before_card[name]
+                for name in after_card
+                if after_card[name] > before_card[name]
+            }
         award.news = extensions.news(records, [*records, *written], on, available)
         return award

@@ -17,7 +17,7 @@ from typing import Any
 
 from django.core.exceptions import ImproperlyConfigured
 
-ACTIONS = ("story", "quiz", "habits")
+ACTIONS = ("story", "quiz", "habits", "training")
 STATS = ("dribble", "shooting", "passing", "speed", "discipline", "game_iq")
 
 
@@ -106,6 +106,18 @@ def _validate(config: dict[str, Any], path: Path) -> None:
     names = _require(config, "stats.names", path)
     if not isinstance(names, list) or sorted(names) != sorted(STATS):
         raise ImproperlyConfigured(f"{path}: stats.names must list exactly {', '.join(STATS)}")
+
+    _positive_int(_require(config, "training.pool", path), "training.pool", path)
+    skills = _require(config, "training.skills", path)
+    if (
+        not isinstance(skills, list)
+        or not skills
+        or len(set(skills)) != len(skills)
+        or not set(skills) <= set(names)
+    ):
+        raise ImproperlyConfigured(
+            f"{path}: training.skills must be distinct names from stats.names, at least one"
+        )
 
     _positive_int(_require(config, "season.number", path), "season.number", path)
     _positive_int(_require(config, "season.days", path), "season.days", path)

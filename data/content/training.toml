@@ -1,0 +1,54 @@
+# "Днес тренирах" (парче 8б): какво детето е правило днес - с отбора или само.
+# Всяка дейност храни точно едно умение от [training].skills в data/game.toml.
+# Идентификаторите са неизменни, а заредена дейност не сменя умението си: ново
+# умение = нова дейност с ново id. Махане на дейност е позволено - историята на
+# детето пази умението и точките, не коя дейност е отметнало.
+# Мачът нарочно го няма: той тренира всичко, а детето отмята какво е правило в него.
+
+[[activity]]
+id = "dribbling"
+stat = "dribble"
+text = "Водих топката (между конуси или покрай съперник)"
+position = 1
+
+[[activity]]
+id = "juggling"
+stat = "dribble"
+text = "Жонглирах с топката"
+position = 2
+
+[[activity]]
+id = "shots"
+stat = "shooting"
+text = "Стрелях към вратата"
+position = 3
+
+[[activity]]
+id = "finishing"
+stat = "shooting"
+text = "Бих дузпи или удари от място"
+position = 4
+
+[[activity]]
+id = "passes"
+stat = "passing"
+text = "Подавах на съотборник или в стена"
+position = 5
+
+[[activity]]
+id = "rondo"
+stat = "passing"
+text = "Играх на „квадрат“ (рондо)"
+position = 6
+
+[[activity]]
+id = "sprints"
+stat = "speed"
+text = "Бягах спринтове"
+position = 7
+
+[[activity]]
+id = "footwork"
+stat = "speed"
+text = "Правих упражнения за бързи крака (стълба, подскоци)"
+position = 8

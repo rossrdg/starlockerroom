@@ -1,4 +1,4 @@
-"""Slice 5, behaviour 32: thirty days of play, with the real data/game.toml.
+"""Slice 5, behaviour 32 and slice 8b, behaviour 71: thirty days of play, real game.toml.
 
 Two simulations:
 
@@ -38,11 +38,15 @@ class Profile:
     plays: float  # chance to open the app on a calendar day
     right: float  # chance of a right answer
     habits: float  # chance to report habits on a day of play
+    #: Chance to report the afternoon on a day of play - like the habits (slice 8b).
+    afternoon: float
+    #: Of the afternoons reported, the share with training (the rest are rest days).
+    trains: float
 
 
-PERFECT = Profile(1.0, 1.0, 1.0)
-TYPICAL = Profile(5 / 7, 0.75, 0.8)
-WEAK = Profile(3 / 7, 0.6, 0.5)
+PERFECT = Profile(1.0, 1.0, 1.0, 1.0, 5 / 7)
+TYPICAL = Profile(5 / 7, 0.75, 0.8, 0.8, 4 / 7)
+WEAK = Profile(3 / 7, 0.6, 0.5, 0.5, 3 / 7)
 
 
 @dataclass
@@ -59,8 +63,12 @@ class Season:
     started_on: dict[int, dt.date] = field(default_factory=dict)
 
 
-def play_season(profile: Profile, seed: int, game: dict) -> Season:
+def play_season(
+    profile: Profile, seed: int, game: dict, *, no_afternoon_on: int | None = None
+) -> Season:
+    """One child's season. ``no_afternoon_on``: a day of content without the afternoon."""
     chance = random.Random(seed)  # noqa: S311 - a seeded simulation, not a secret
+    skills = game["training"]["skills"]
     season_days = game["season"]["days"]
     available = dict.fromkeys(range(1, season_days + 1), dt.date.min)
     thresholds = game["levels"]["xp_thresholds"]
@@ -96,6 +104,14 @@ def play_season(profile: Profile, seed: int, game: dict) -> Season:
             add(Kind.QUIZ, number, correct=chance.random() < profile.right)
             if chance.random() < profile.habits:
                 add(Kind.HABITS, None)
+            if number != no_afternoon_on and chance.random() < profile.afternoon:
+                add(Kind.TRAINING, None)
+                if chance.random() < profile.trains:
+                    ticked = chance.sample(skills, chance.randint(1, len(skills)))
+                    for skill, parts in rules.training_parts(
+                        ticked, skills, game["training"]["pool"]
+                    ).items():
+                        history.append(Record(Kind.TRAINING_STAT, on, stat=skill, parts=parts))
             after = rules.level(rules.total_xp(history), thresholds).number
             for level in range(before + 1, after + 1):
                 reached[level] = number
@@ -113,6 +129,7 @@ def play_season(profile: Profile, seed: int, game: dict) -> Season:
             stats["start_value"],
             stats["max_value"],
             stats["points_per_action"],
+            rules.parts_per_point(len(skills)),
         ),
         streak_max=streak_max,
         history=history,
@@ -140,18 +157,31 @@ def test_the_first_session_reaches_level_2() -> None:
 def test_a_perfect_child_does_not_reach_level_10_before_day_18() -> None:
     days = [season.reached[10] for season in seasons(PERFECT)]
     assert min(days) >= 18
-    # Slice 8a, behaviour 58: without the clips the season ends exactly at 10.
-    # Slice 8b brings back "still levels to go after 10" with the afternoon's XP.
-    assert {season.level for season in seasons(PERFECT)} == {10}
 
 
-def test_a_typical_child_reaches_level_10_around_the_end_of_the_season() -> None:
+def test_a_perfect_child_has_levels_after_10() -> None:
+    """Slice 8b, behaviour 71 (replaces 58): the afternoon brings back level 12."""
+    assert {season.level for season in seasons(PERFECT)} == {12}
+
+
+@pytest.mark.parametrize("day", [1, 15, 30])
+def test_a_perfect_child_may_miss_one_afternoon(day: int) -> None:
+    season = play_season(PERFECT, 0, settings.GAME, no_afternoon_on=day)
+    assert season.level == 12
+
+
+def test_a_typical_child_reaches_level_10_in_the_last_third_of_the_season() -> None:
+    """Slice 8b, behaviour 71: updated by the owner's choice (decisions.md, 8b).
+
+    The old goals (25-90 % reach level 10, not before day 25, median exactly 10)
+    were measured without any afternoon - there never was a video file.
+    """
     played = seasons(TYPICAL)
     reached = [season.reached[10] for season in played if 10 in season.reached]
     share = len(reached) / len(played)
-    assert 0.25 <= share <= 0.9, share
-    assert min(reached) >= 25
-    assert statistics.median(season.level for season in played) == 10
+    assert share >= 0.9, share
+    assert min(reached) >= 20
+    assert {season.level for season in played} <= {10, 11}
 
 
 def test_a_weak_child_still_sees_levels_go_up() -> None:
@@ -190,20 +220,22 @@ def test_a_whole_season_through_the_pages(settings, child_and_code, clock) -> No
         option = Day.objects.get(number=number).correct_option.option_id
         kid.post(reverse("progress:quiz"), {"day": number, "option": option})
         kid.post(reverse("progress:habits"), {"habit_water": "yes", "habit_sleep": "no"})
+        kid.post(reverse("progress:training"), {"activities": ["dribbling", "passes"]})
         clock.advance(days=1)
 
     end = kid.get(reverse("progress:play"))
     progress = end.context["progress"]
     assert progress.today.screen is Screen.SEASON_OVER
     assert "Сезон 1 завърши" in end.content.decode()
-    # 30 x (10 + 25 + 10) and four full cycles of bonuses (3, 5, 7 four times).
-    assert progress.level.xp == 30 * 45 + 4 * 70 == 1630
-    assert progress.level.number == 10
+    # 30 x (10 + 25 + 10 + 16) and four full cycles of bonuses (3, 5, 7 four times).
+    assert progress.level.xp == 30 * 61 + 4 * 70 == 2110
+    assert progress.level.number == 12
     assert progress.streak == 30
+    # The pool of 2 split between two skills: one point each, every day.
     assert progress.stats == {
-        "dribble": 40,
+        "dribble": 70,
         "shooting": 40,
-        "passing": 40,
+        "passing": 70,
         "speed": 40,
         "discipline": 70,
         "game_iq": 70,
@@ -211,5 +243,6 @@ def test_a_whole_season_through_the_pages(settings, child_and_code, clock) -> No
     # The season is over: nothing more to earn, the streak stays.
     clock.advance(days=5)
     kid.post(reverse("progress:habits"), {"habit_water": "yes", "habit_sleep": "yes"})
+    kid.post(reverse("progress:training"), {"rest": "on"})
     after = kid.get(reverse("progress:play")).context["progress"]
-    assert (after.level.xp, after.streak) == (1630, 30)
+    assert (after.level.xp, after.streak) == (2110, 30)

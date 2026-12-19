@@ -1,11 +1,11 @@
 {% load i18n %}
 <h3>{% translate "Прогрес" %}</h3>
-<p class="muted">{% translate "Пазим по един ред за всяко нещо, което детето е направило: вид, ден от съдържанието, дата, точки, верен или грешен отговор на въпроса, кой показател е нахранило и час. Нивото, стрийкът и картата се изчисляват от тези редове." %}</p>
+<p class="muted">{% translate "Пазим по един ред за всяко нещо, което детето е направило: вид, ден от съдържанието, дата, точки, верен или грешен отговор на въпроса, кой показател е нахранило (при тренировка - и с колко части от точка) и час. Нивото, стрийкът и картата се изчисляват от тези редове." %}</p>
 <ul class="plain">
   {% for row in data.computed.actions_by_kind %}
-    <li><span>{% if row.kind == "story" %}{% translate "Прочетени истории" %}{% elif row.kind == "quiz" %}{% translate "Отговорени въпроси" %}{% elif row.kind == "habits" %}{% translate "Отчетени навици" %}{% else %}{% translate "Бонуси за стрийк" %}{% endif %}</span>: <strong>{{ row.count }}</strong></li>
+    <li><span>{% if row.kind == "story" %}{% translate "Прочетени истории" %}{% elif row.kind == "quiz" %}{% translate "Отговорени въпроси" %}{% elif row.kind == "training" %}{% translate "Дни с отчетена тренировка" %}{% elif row.kind == "habits" %}{% translate "Отчетени навици" %}{% else %}{% translate "Бонуси за стрийк" %}{% endif %}</span>: <strong>{{ row.count }}</strong></li>
   {% endfor %}
   <li>{% translate "Ниво" %}: <strong>{{ data.computed.level }}</strong> ({{ data.computed.xp }} XP)</li>
   <li>{% translate "Стрийк" %}: <strong>{{ data.computed.streak }}</strong></li>
 </ul>
-<p class="muted">{% translate "Не пазим отговорите за навиците и коя опция на въпроса е избрана - само дали е вярна." %}</p>
+<p class="muted">{% translate "Не пазим отговорите за навиците, коя опция на въпроса е избрана (само дали е вярна) и кои дейности са отметнати в „Днес тренирах“ (само уменията и точките)." %}</p>

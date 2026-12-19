@@ -11,7 +11,16 @@ from typing import Any
 
 from django.contrib import admin
 
-from apps.content.models import Day, DefaultLayer, Figure, Habit, Hero, QuizOption, Reward
+from apps.content.models import (
+    Day,
+    DefaultLayer,
+    Figure,
+    Habit,
+    Hero,
+    QuizOption,
+    Reward,
+    TrainingActivity,
+)
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -51,6 +60,11 @@ class DayAdmin(ReadOnlyAdmin):
 @admin.register(Habit)
 class HabitAdmin(ReadOnlyAdmin):
     list_display = ("content_id", "title", "position")
+
+
+@admin.register(TrainingActivity)
+class TrainingActivityAdmin(ReadOnlyAdmin):
+    list_display = ("content_id", "stat", "text", "position")
 
 
 @admin.register(Hero)
