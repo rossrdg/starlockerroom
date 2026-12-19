@@ -442,13 +442,14 @@ def test_the_locker_needs_no_javascript_and_no_new_static_file(kid) -> None:
     _child, browser = kid
     text = browser.get(reverse("locker:locker")).content.decode()
     assert "<script" not in text
-    # The pictures of the catalogue live in static/avatar/ and static/stickers/;
-    # nothing else - no script, no stylesheet - is shipped for the locker.
+    # The pictures of the catalogue live in static/avatar/ and static/stickers/
+    # (and those of the rules of the week in static/rules/, slice 8c); nothing
+    # else - no script, no stylesheet - is shipped for the locker.
     static = ROOT / "static"
     shipped = [
         p.relative_to(static).as_posix()
         for p in static.rglob("*")
-        if p.is_file() and p.relative_to(static).parts[0] not in ("avatar", "stickers")
+        if p.is_file() and p.relative_to(static).parts[0] not in ("avatar", "stickers", "rules")
     ]
     assert shipped == [".gitkeep"]
     pictures = {p.suffix for p in (static / "avatar").rglob("*") if p.is_file()}

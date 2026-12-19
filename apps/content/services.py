@@ -22,6 +22,10 @@ from apps.content.models import (
     Hero,
     QuizOption,
     Reward,
+    Rule,
+    RuleOption,
+    RulePoint,
+    RuleQuestion,
     TrainingActivity,
 )
 from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, warnings_for
@@ -32,6 +36,7 @@ class LoadReport:
     days: int = 0
     habits: int = 0
     activities: int = 0
+    rules: int = 0
     heroes: int = 0
     items: int = 0
     stickers: int = 0
@@ -71,7 +76,9 @@ def _read_all(
     catalogue = ParsedRewards()
     try:
         parsed = read_content(
-            Path(content_dir or settings.CONTENT_DIR), settings.GAME["training"]["skills"]
+            Path(content_dir or settings.CONTENT_DIR),
+            settings.GAME["training"]["skills"],
+            settings.GAME["season"]["days"],
         )
     except ContentError as error:
         problems += error.problems
@@ -148,6 +155,51 @@ def _load_rewards(catalogue: ParsedRewards, report: LoadReport) -> None:
     report.figures = len(catalogue.figures)
 
 
+def _load_rules(parsed: ParsedContent) -> None:
+    """The rules of the week, their legend and their questions - rebuilt each load."""
+    seen: list[str] = []
+    for rule in parsed.rules:
+        row, _ = Rule.objects.update_or_create(
+            content_id=rule.content_id,
+            defaults={
+                "number": rule.number,
+                "first_day": rule.first_day,
+                "last_day": rule.last_day,
+                "title": rule.title,
+                "body": rule.body,
+                "sources": list(rule.sources),
+                "reviewed_by": rule.review.reviewed_by,
+                "reviewed_on": rule.review.reviewed_on,
+                "reviewed_hash": rule.review.reviewed_hash,
+            },
+        )
+        row.points.all().delete()
+        RulePoint.objects.bulk_create(
+            RulePoint(rule=row, number=p.number, title=p.title, text=p.text) for p in rule.points
+        )
+        row.questions.all().delete()
+        for question in rule.questions:
+            saved = RuleQuestion.objects.create(
+                rule=row,
+                day=question.day,
+                question=question.question,
+                feedback_correct=question.feedback_correct,
+                feedback_wrong=question.feedback_wrong,
+            )
+            RuleOption.objects.bulk_create(
+                RuleOption(
+                    question=saved,
+                    option_id=option.option_id,
+                    text=option.text,
+                    position=option.position,
+                    is_correct=option.is_correct,
+                )
+                for option in question.options
+            )
+        seen.append(rule.content_id)
+    Rule.objects.exclude(content_id__in=seen).delete()
+
+
 @transaction.atomic
 def load_content(content_dir: Path | None = None, rewards_path: Path | None = None) -> LoadReport:
     """Read the files and make the database match them."""
@@ -220,6 +272,9 @@ def load_content(content_dir: Path | None = None, rewards_path: Path | None = No
     ).delete()
     report.activities = len(parsed.activities)
 
+    _load_rules(parsed)
+    report.rules = len(parsed.rules)
+
     _load_rewards(catalogue, report)
     report.rewards = warnings_for(catalogue)
     return report
@@ -232,6 +287,7 @@ def check_content(content_dir: Path | None = None, rewards_path: Path | None = N
         days=len(parsed.days),
         habits=len(parsed.habits),
         activities=len(parsed.activities),
+        rules=len(parsed.rules),
         heroes=len(catalogue.heroes),
         items=len(catalogue.items),
         stickers=len(catalogue.stickers),
@@ -243,3 +299,11 @@ def check_content(content_dir: Path | None = None, rewards_path: Path | None = N
 
 def days_for_child() -> list[Day]:
     return Day.objects.for_child(serve_unverified=settings.SERVE_UNVERIFIED_CONTENT)
+
+
+def rules_for_child() -> list[Rule]:
+    """Rules a child may see: verified ones, or all while unverified content is served."""
+    rules = Rule.objects.prefetch_related("points", "questions__options").order_by("number")
+    if settings.SERVE_UNVERIFIED_CONTENT:
+        return list(rules)
+    return [rule for rule in rules if rule.is_verified]

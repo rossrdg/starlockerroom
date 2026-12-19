@@ -678,3 +678,53 @@ def test_failing_checks_take_the_accessory_back(tmp_path: Path, repo: Path, monk
     args = ["accessory", "accessory-gloves", f"hero-1={path}", "--all-heroes"]
     assert art.main(args, root=repo) == 1
     assert list((repo / "static" / "avatar" / "accessories").iterdir()) == []
+
+
+# --- Slice 8c: the picture of a rule of the week ----------------------------------
+
+
+def rule_text(repo: Path, rule: str = "rule-1") -> None:
+    path = repo / "data" / "content" / "rules" / f"{rule}.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('id = "rule-1"\n', encoding="utf-8")
+
+
+def test_a_rule_picture_is_800_wide_in_proportion(repo: Path, tmp_path: Path, capsys) -> None:
+    rule_text(repo)
+    picture = source(tmp_path, "pitch.png", Image.new("RGB", (1600, 2288), (30, 140, 80)))
+    assert art.main(["rule", "rule-1", picture], root=repo) == 0
+    written = repo / "static" / "rules" / "rule-1.webp"
+    with Image.open(written) as image:
+        assert (image.format, image.size) == ("WEBP", (800, 1144))
+    assert written.stat().st_size <= check_images.CATEGORIES["rules"].max_bytes
+    out = capsys.readouterr().out
+    assert "verify_content --rule 1" in out
+    assert "check_art" not in out
+
+
+@pytest.mark.parametrize("rule", ["rules-1", "rule-0", "pitch"])
+def test_a_rule_picture_needs_a_rule_id(repo: Path, tmp_path: Path, rule: str) -> None:
+    picture = source(tmp_path, "pitch.png", Image.new("RGB", (800, 900)))
+    assert art.main(["rule", rule, picture], root=repo) == 1
+    assert not (repo / "static" / "rules").exists()
+
+
+def test_a_rule_picture_needs_its_text_first(repo: Path, tmp_path: Path) -> None:
+    picture = source(tmp_path, "pitch.png", Image.new("RGB", (800, 900)))
+    assert art.main(["rule", "rule-2", picture], root=repo) == 1
+    assert not (repo / "static" / "rules" / "rule-2.webp").exists()
+
+
+def test_a_rule_picture_that_is_not_a_picture_is_refused(repo: Path, tmp_path: Path) -> None:
+    rule_text(repo)
+    broken = tmp_path / "pitch.png"
+    broken.write_text("not a picture", encoding="utf-8")
+    assert art.main(["rule", "rule-1", str(broken)], root=repo) == 1
+
+
+def test_a_rule_picture_is_not_replaced_without_asking(repo: Path, tmp_path: Path) -> None:
+    rule_text(repo)
+    picture = source(tmp_path, "pitch.png", Image.new("RGB", (800, 900)))
+    assert art.main(["rule", "rule-1", picture], root=repo) == 0
+    assert art.main(["rule", "rule-1", picture], root=repo) == 1
+    assert art.main(["rule", "rule-1", picture, "--replace"], root=repo) == 0

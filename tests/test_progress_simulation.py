@@ -24,7 +24,6 @@ from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 
-from apps.content.models import Day
 from apps.content.services import load_content
 from apps.progress import rules
 from apps.progress.rules import Kind, Record, Screen
@@ -217,7 +216,9 @@ def test_a_whole_season_through_the_pages(settings, child_and_code, clock) -> No
         play = kid.get(reverse("progress:play")).context["progress"]
         assert play.today.day_number == number
         kid.post(reverse("progress:story"), {"day": number})
-        option = Day.objects.get(number=number).correct_option.option_id
+        # The question shown that evening: the story's, or the rule's (slice 8c).
+        asked = kid.get(reverse("progress:play")).context["progress"].question
+        option = next(o.option_id for o in asked.options if o.is_correct)
         kid.post(reverse("progress:quiz"), {"day": number, "option": option})
         kid.post(reverse("progress:habits"), {"habit_water": "yes", "habit_sleep": "no"})
         kid.post(reverse("progress:training"), {"activities": ["dribbling", "passes"]})

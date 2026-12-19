@@ -40,7 +40,8 @@ class Command(BaseCommand):
 
         verb = "Проверени" if options["check"] else "Заредени"
         self.stdout.write(
-            f"{verb}: {report.days} дни, {report.habits} навика, {report.activities} дейности, "
+            f"{verb}: {report.days} дни, {report.habits} навика, "
+            f"{report.activities} дейности, {report.rules} правила, "
             f"{report.heroes} героя, {report.items} предмета, {report.stickers} стикера, "
             f"{report.figures} фигури."
         )

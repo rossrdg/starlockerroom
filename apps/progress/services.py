@@ -19,7 +19,8 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from apps.accounts.models import Child
-from apps.content.models import Day, TrainingActivity
+from apps.content.models import Day, Rule, TrainingActivity
+from apps.content.services import rules_for_child
 from apps.progress import extensions, rules
 from apps.progress.labels import STAT_LABELS
 from apps.progress.models import Action
@@ -125,20 +126,76 @@ def standing(child: Child, now: dt.datetime) -> Standing:
 
 
 @dataclass(frozen=True)
+class Option:
+    option_id: str
+    text: str
+    is_correct: bool
+
+
+@dataclass(frozen=True)
+class Question:
+    """The evening question of a day: about its story, or about the rule of the week."""
+
+    question: str
+    options: list[Option]
+    feedback_correct: str
+    feedback_wrong: str
+    #: The rule it asks about; None for the story's own question.
+    rule: Rule | None = None
+
+
+def _weeks(served: list[Rule]) -> list[rules.Week]:
+    return [rules.Week(rule.number, rule.first_day, rule.last_day) for rule in served]
+
+
+def evening_question(day: Day, served: list[Rule]) -> Question:
+    """The rule's question on its days (3, 5, 7 of the week) if the rule is served.
+
+    An unverified rule is not served: its days ask the story's question, so a
+    rule waiting for review never holds a child up (decisions.md, slice 8c).
+    """
+    number = rules.rule_of_day(day.number, _weeks(served))
+    rule = next((r for r in served if r.number == number), None)
+    asked = next((q for q in rule.questions.all() if q.day == day.number), None) if rule else None
+    if asked is not None:
+        return Question(
+            question=asked.question,
+            options=[Option(o.option_id, o.text, o.is_correct) for o in asked.options.all()],
+            feedback_correct=asked.feedback_correct,
+            feedback_wrong=asked.feedback_wrong,
+            rule=rule,
+        )
+    return Question(
+        question=day.quiz_question,
+        options=[Option(o.option_id, o.text, o.is_correct) for o in day.options.all()],
+        feedback_correct=day.quiz_feedback_correct,
+        feedback_wrong=day.quiz_feedback_wrong,
+    )
+
+
+@dataclass(frozen=True)
 class Progress(Standing):
-    """Everything /play/ shows: the standing, and today's day of content."""
+    """Everything /play/ shows: the standing, today's day of content and its rule."""
 
     day: Day | None = None
+    question: Question | None = None
+    rule: Rule | None = None
 
 
 def progress(child: Child, now: dt.datetime) -> Progress:
     base = standing(child, now)
-    day = None
+    day = question = rule = None
     if base.today.day_number is not None:
         day = Day.objects.prefetch_related("options").get(number=base.today.day_number)
+        served = rules_for_child()
+        question = evening_question(day, served)
+        number = rules.rule_of_day(day.number, _weeks(served))
+        rule = next((r for r in served if r.number == number), None)
     return Progress(
         **{name: getattr(base, name) for name in Standing.__dataclass_fields__},
         day=day,
+        question=question,
+        rule=rule,
     )
 
 
@@ -196,6 +253,44 @@ def stories(child: Child, now: dt.datetime) -> Shelf:
         ],
         total=total,
     )
+
+
+@dataclass(frozen=True)
+class RuleEntry:
+    number: int
+    #: The rule, if the child's week has reached it; otherwise only its number.
+    rule: Rule | None
+
+
+@dataclass(frozen=True)
+class RuleShelf:
+    """The rules page: every served rule, the reached ones open."""
+
+    entries: list[RuleEntry]
+
+    @property
+    def total(self) -> int:
+        return len(self.entries)
+
+    @property
+    def opened(self) -> int:
+        return sum(1 for entry in self.entries if entry.rule is not None)
+
+
+def rules_shelf(child: Child, now: dt.datetime) -> RuleShelf:
+    """The rules of the weeks begun, to read again; the rest only as a number."""
+    records = history(child)
+    reached = rules.reached_day(records, state_of(records, game_date(now), available_from()))
+    served = rules_for_child()
+    opened = rules.reached_rules(reached, _weeks(served))
+    return RuleShelf(
+        entries=[RuleEntry(rule.number, rule if rule.number in opened else None) for rule in served]
+    )
+
+
+def rule_page(child: Child, now: dt.datetime, number: int) -> Rule | None:
+    """One reached and served rule, or None - never a rule ahead of the child."""
+    return next((e.rule for e in rules_shelf(child, now).entries if e.number == number), None)
 
 
 def story(child: Child, now: dt.datetime, number: int) -> Day | None:
@@ -289,7 +384,9 @@ def act(
         correct = True
         if kind is Kind.QUIZ:
             day = Day.objects.prefetch_related("options").get(number=day_number)
-            options = {option.option_id: option.is_correct for option in day.options.all()}
+            # The question shown that evening - the story's, or the rule's (slice 8c).
+            asked = evening_question(day, rules_for_child())
+            options = {option.option_id: option.is_correct for option in asked.options}
             if option_id not in options:
                 raise UnknownOption(option_id)
             correct = options[option_id]
