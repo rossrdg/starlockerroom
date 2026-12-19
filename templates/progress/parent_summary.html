@@ -16,6 +16,7 @@
   {% else %}
     {% translate "Още не е започнал първия ден" %}
   {% endif %}
+  · {% blocktranslate count n=summary.training_days %}Отчетена тренировка: {{ n }} ден{% plural %}Отчетена тренировка: {{ n }} дни{% endblocktranslate %}
 </p>
 <ul class="card">
   {% for stat in summary.card %}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from apps.content.models import Habit
+from apps.content.models import Habit, TrainingActivity
 
 YES_NO = [("yes", _("Да")), ("no", _("Не"))]
 
@@ -29,3 +29,30 @@ class HabitsForm(forms.Form):
             self.fields[f"habit_{habit.content_id}"] = forms.ChoiceField(
                 label=habit.prompt, choices=YES_NO, widget=forms.RadioSelect
             )
+
+
+class TrainingForm(forms.Form):
+    """ "Днес тренирах": the ticked activities, or "Днес почивах" - never both.
+
+    An unknown activity is a forged form (the field refuses it). Nothing ticked
+    and no rest is not an error of the child's - the view asks again.
+    """
+
+    activities = forms.MultipleChoiceField(required=False, widget=forms.CheckboxSelectMultiple)
+    rest = forms.BooleanField(required=False)
+
+    def __init__(self, *args, activities: list[TrainingActivity], **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["activities"].choices = [
+            (activity.content_id, activity.text) for activity in activities
+        ]
+
+    def clean(self) -> dict:
+        data = super().clean()
+        if data.get("rest") and data.get("activities"):
+            raise forms.ValidationError("A rest day with activities.", code="both")
+        return data
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.cleaned_data.get("rest") and not self.cleaned_data.get("activities")

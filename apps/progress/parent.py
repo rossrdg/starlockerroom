@@ -19,18 +19,23 @@ from django.conf import settings
 
 from apps.accounts.child_data import Section
 from apps.accounts.models import Child
-from apps.progress import services
+from apps.progress import rules, services
 from apps.progress.models import Action
 from apps.progress.rules import Kind
 from config import clock
 
 #: Kinds in the order the day goes; also the order of the counts in the download.
-KIND_ORDER = (Kind.STORY, Kind.QUIZ, Kind.HABITS, Kind.STREAK_BONUS)
+KIND_ORDER = (Kind.STORY, Kind.QUIZ, Kind.TRAINING, Kind.HABITS, Kind.STREAK_BONUS)
 
 
 def _days_started(child: Child) -> int:
     numbers = child.actions.filter(kind=Kind.STORY).values_list("day_number", flat=True)
     return max((number for number in numbers if number is not None), default=0)
+
+
+def _training_days(child: Child) -> int:
+    """Dates with "Днес тренирах" reported - a rest day included."""
+    return child.actions.filter(kind=Kind.TRAINING).count()
 
 
 def summary(child: Child, now: dt.datetime) -> dict[str, Any]:
@@ -41,6 +46,7 @@ def summary(child: Child, now: dt.datetime) -> dict[str, Any]:
         "streak": progress.streak,
         "days_started": _days_started(child),
         "season_days": settings.GAME["season"]["days"],
+        "training_days": _training_days(child),
         "season": progress.season,
         "season_over": progress.today.screen == "season_over",
         "card": services.card(progress),
@@ -64,6 +70,7 @@ def export(child: Child, now: dt.datetime) -> dict[str, Any]:
                 "xp": action.xp,
                 "correct": action.correct,
                 "stat": action.stat or None,
+                "parts": action.parts,
                 "created_at": _moment(action.created_at),
             }
             for action in actions
@@ -75,6 +82,8 @@ def export(child: Child, now: dt.datetime) -> dict[str, Any]:
             "xp_to_next_level": progress.level.to_next,
             "streak": progress.streak,
             "days_started": _days_started(child),
+            "training_days": _training_days(child),
+            "parts_per_point": rules.parts_per_point(len(settings.GAME["training"]["skills"])),
             "stats": dict(progress.stats),
             "actions_by_kind": [
                 {"kind": kind.value, "count": counts.get(kind.value, 0)} for kind in KIND_ORDER

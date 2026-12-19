@@ -135,6 +135,28 @@ class Habit(models.Model):
         return self.title
 
 
+class TrainingActivity(models.Model):
+    """One thing a child may tick in "Днес тренирах" (slice 8b).
+
+    The child's history keeps the stat and the points, never the activity: an
+    activity may go, but a loaded one never changes its stat.
+    """
+
+    content_id = models.CharField(max_length=32, unique=True)
+    #: One of training.skills in data/game.toml.
+    stat = models.CharField(max_length=20)
+    text = models.CharField(max_length=200)
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["position"]
+        verbose_name = "дейност за „Днес тренирах“"
+        verbose_name_plural = "дейности за „Днес тренирах“"
+
+    def __str__(self) -> str:
+        return self.text
+
+
 # ---------------------------------------------------------------------------
 # The rewards of the locker (slice 7): heroes, avatar items and stickers
 # ---------------------------------------------------------------------------

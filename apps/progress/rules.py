@@ -18,18 +18,22 @@ Decisions behind the rules: docs/decisions.md, slice 5. In short:
 * Levels and the card are computed from the history, never stored.
 * The stories a child may read again are days 1 to the day reached - also
   computed, never stored.
+* "Днес тренирах" (slice 8b) is reported once per calendar date, like the
+  habits. It gives the same XP for a rest day; a fixed pool of points is split
+  evenly between the ticked skills and kept in exact parts.
 """
 
 from __future__ import annotations
 
 import bisect
 import datetime as dt
+import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-#: The stats an action feeds. Nothing feeds the four skills yet (slice 8b).
+#: The stats an action feeds. The afternoon feeds training.skills (slice 8b).
 QUIZ_STAT = "game_iq"
 HABITS_STAT = "discipline"
 
@@ -39,12 +43,18 @@ class Kind(StrEnum):
     QUIZ = "quiz"
     HABITS = "habits"
     STREAK_BONUS = "streak_bonus"
+    #: "Днес тренирах" or "Днес почивах" - the XP of the afternoon (slice 8b).
+    TRAINING = "training"
+    #: One ticked skill of that report: its parts of the pool, no XP.
+    TRAINING_STAT = "training_stat"
 
 
 #: What the child does with a day of content - at most once per day.
 DAY_KINDS = (Kind.STORY, Kind.QUIZ)
 #: What happens at most once per calendar day.
-DATE_KINDS = (Kind.HABITS, Kind.STREAK_BONUS)
+DATE_KINDS = (Kind.HABITS, Kind.STREAK_BONUS, Kind.TRAINING)
+#: At most once per calendar day and stat.
+STAT_KINDS = (Kind.TRAINING_STAT,)
 
 
 @dataclass(frozen=True)
@@ -57,6 +67,8 @@ class Record:
     xp: int = 0
     correct: bool | None = None
     stat: str | None = None
+    #: Parts of a point (see :func:`parts_per_point`) - for a trained skill only.
+    parts: int = 0
 
 
 class Screen(StrEnum):
@@ -77,6 +89,8 @@ class Today:
     habits_done: bool = False
     #: No day was ever started.
     first_time: bool = False
+    #: "Днес тренирах" (or "почивах") reported today.
+    training_done: bool = False
 
 
 class Refusal(StrEnum):
@@ -141,24 +155,43 @@ def today(
             quiz_done=quiz is not None,
             quiz_correct=None if quiz is None else quiz.correct,
             habits_done=_habits_done(history, on),
+            training_done=_training_done(history, on),
         )
 
     candidate = (last.day_number if last is not None else 0) + 1
     first_time = last is None
     if candidate > season_days:
-        return Today(Screen.SEASON_OVER, habits_done=_habits_done(history, on))
+        return Today(
+            Screen.SEASON_OVER,
+            habits_done=_habits_done(history, on),
+            training_done=_training_done(history, on),
+        )
     if not _available(candidate, on, available_from):
-        return Today(Screen.WAITING, habits_done=_habits_done(history, on), first_time=first_time)
+        return Today(
+            Screen.WAITING,
+            habits_done=_habits_done(history, on),
+            first_time=first_time,
+            training_done=_training_done(history, on),
+        )
     return Today(
         Screen.PLAY,
         day_number=candidate,
         habits_done=_habits_done(history, on),
         first_time=first_time,
+        training_done=_training_done(history, on),
     )
 
 
+def _done_on(history: Iterable[Record], on: dt.date, kind: Kind) -> bool:
+    return any(r.kind is kind and r.on_date == on for r in history)
+
+
 def _habits_done(history: Iterable[Record], on: dt.date) -> bool:
-    return any(r.kind is Kind.HABITS and r.on_date == on for r in history)
+    return _done_on(history, on, Kind.HABITS)
+
+
+def _training_done(history: Iterable[Record], on: dt.date) -> bool:
+    return _done_on(history, on, Kind.TRAINING)
 
 
 def refusal(
@@ -167,12 +200,15 @@ def refusal(
     day_number: int | None = None,
 ) -> Refusal | None:
     """Why the child may not do ``kind`` now, or None if it may."""
-    if kind is Kind.STREAK_BONUS:
-        raise ValueError("A streak bonus is given by the rules, never asked for.")
-    if kind is Kind.HABITS:
+    if kind in (Kind.STREAK_BONUS, Kind.TRAINING_STAT):
+        raise ValueError(f"{kind.value} is given by the rules, never asked for.")
+    if kind in (Kind.HABITS, Kind.TRAINING):
+        # Any time of the calendar day - before the story, while waiting - but
+        # not after the season. Decision: docs/decisions.md, "Днес тренирах".
         if state.screen is Screen.SEASON_OVER:
             return Refusal.NOT_PLAYING
-        return Refusal.DONE if state.habits_done else None
+        done = state.habits_done if kind is Kind.HABITS else state.training_done
+        return Refusal.DONE if done else None
     if state.screen is not Screen.PLAY:
         return Refusal.NOT_PLAYING
     if day_number != state.day_number:
@@ -209,6 +245,8 @@ def action_xp(kind: Kind, xp_table: Mapping[str, int], divisor: int, correct: bo
     """XP for one action. A wrong answer gets the right one's XP divided, rounded down."""
     if kind is Kind.STREAK_BONUS:
         raise ValueError("Streak bonuses come from streak_bonus().")
+    if kind is Kind.TRAINING_STAT:
+        raise ValueError("A trained skill gives parts of the pool, no XP: training_parts().")
     base = xp_table[kind.value]
     if kind is Kind.QUIZ and not correct:
         return base // divisor
@@ -228,6 +266,32 @@ def action_stat(kind: Kind, correct: bool = True) -> str | None:
     return None
 
 
+def parts_per_point(skill_count: int) -> int:
+    """How many parts make one point of the card.
+
+    The least common multiple of 1 .. ``skill_count``: a pool of whole points
+    then splits evenly between any number of ticked skills, with nothing lost to
+    rounding and no skill favoured. Four skills: 12.
+    """
+    return math.lcm(*range(1, skill_count + 1))
+
+
+def training_parts(ticked: Iterable[str], skills: Sequence[str], pool: int) -> dict[str, int]:
+    """The pool of the day, in parts, split evenly between the ticked skills.
+
+    A skill ticked twice (two activities of the same skill) counts once, so
+    ticking everything never gives more. Nothing ticked - a rest day - is nothing.
+    """
+    chosen = set(ticked)
+    unknown = chosen - set(skills)
+    if unknown:
+        raise ValueError(f"Not a skill of the afternoon: {', '.join(sorted(unknown))}")
+    if not chosen:
+        return {}
+    share = pool * parts_per_point(len(skills)) // len(chosen)
+    return {skill: share for skill in skills if skill in chosen}
+
+
 def total_xp(history: Iterable[Record]) -> int:
     return sum(record.xp for record in history)
 
@@ -245,10 +309,27 @@ def stats(
     start: int,
     maximum: int,
     per_action: int,
+    parts_per_point: int,
 ) -> dict[str, int]:
-    """The card: each stat is its start value plus points for its own actions, capped."""
-    points = Counter(record.stat for record in history if record.stat)
-    return {name: min(start + per_action * points[name], maximum) for name in names}
+    """The card: each stat is its start value plus points for its own actions, capped.
+
+    An action of the question or the habits is ``per_action`` points; a trained
+    skill brings its parts, and the card shows the whole points of them. No cap
+    per level - only ``maximum`` (decisions.md, slices 5 and 8b).
+    """
+    actions: Counter[str] = Counter()
+    parts: Counter[str] = Counter()
+    for record in history:
+        if not record.stat:
+            continue
+        if record.kind is Kind.TRAINING_STAT:
+            parts[record.stat] += record.parts
+        else:
+            actions[record.stat] += 1
+    return {
+        name: min(start + per_action * actions[name] + parts[name] // parts_per_point, maximum)
+        for name in names
+    }
 
 
 # --- The streak ------------------------------------------------------------------

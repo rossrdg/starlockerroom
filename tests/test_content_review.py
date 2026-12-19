@@ -18,6 +18,8 @@ from apps.content.services import days_for_child, load_content
 pytestmark = pytest.mark.django_db
 
 REAL_CONTENT = Path(settings.CONTENT_DIR)
+#: The stats "Днес тренирах" may feed (game.toml, training.skills).
+SKILLS = settings.GAME["training"]["skills"]
 
 
 REVIEW_BLOCK = re.compile(r"^\[review\]\n.*\Z", re.M | re.S)
@@ -74,7 +76,7 @@ def test_a_day_without_sources_cannot_be_verified(content_copy: Path) -> None:
 
     problems = []
     with pytest.raises(ContentError) as error:
-        read_content(content_copy)
+        read_content(content_copy, SKILLS)
     problems = error.value.problems
     assert any("needs at least one source" in problem for problem in problems)
 
@@ -159,7 +161,7 @@ def test_a_hash_that_is_not_a_digest_is_refused(content_copy: Path) -> None:
         content_copy / "days" / "day-02.toml", Day.objects.get(number=2), digest="да, прочетох го"
     )
     with pytest.raises(ContentError, match="problem"):
-        read_content(content_copy)
+        read_content(content_copy, SKILLS)
 
 
 # --- 12: loading never signs anything off ---------------------------------

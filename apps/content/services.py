@@ -14,7 +14,16 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.content.loading import ContentError, ParsedContent, read_content
-from apps.content.models import Day, DefaultLayer, Figure, Habit, Hero, QuizOption, Reward
+from apps.content.models import (
+    Day,
+    DefaultLayer,
+    Figure,
+    Habit,
+    Hero,
+    QuizOption,
+    Reward,
+    TrainingActivity,
+)
 from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, warnings_for
 
 
@@ -22,6 +31,7 @@ from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, wa
 class LoadReport:
     days: int = 0
     habits: int = 0
+    activities: int = 0
     heroes: int = 0
     items: int = 0
     stickers: int = 0
@@ -38,6 +48,16 @@ def _check_immutable_ids(parsed: ParsedContent) -> None:
                 f"{day.path}: day {day.number} is already loaded as {existing.content_id}; "
                 f"ids never change"
             )
+    # The history keeps the stat an activity fed, not the activity: one that
+    # starts feeding another stat would make the same tick mean two things.
+    loaded = dict(TrainingActivity.objects.values_list("content_id", "stat"))
+    for activity in parsed.activities:
+        before = loaded.get(activity.content_id)
+        if before is not None and before != activity.stat:
+            problems.append(
+                f"training.toml: activity {activity.content_id} is loaded as feeding {before}; "
+                f"a loaded activity never changes its stat - give the new one a new id"
+            )
     if problems:
         raise ContentError(problems)
 
@@ -50,7 +70,9 @@ def _read_all(
     parsed = ParsedContent()
     catalogue = ParsedRewards()
     try:
-        parsed = read_content(Path(content_dir or settings.CONTENT_DIR))
+        parsed = read_content(
+            Path(content_dir or settings.CONTENT_DIR), settings.GAME["training"]["skills"]
+        )
     except ContentError as error:
         problems += error.problems
     try:
@@ -184,6 +206,20 @@ def load_content(content_dir: Path | None = None, rewards_path: Path | None = No
 
     Habit.objects.exclude(content_id__in=seen_habits).delete()
 
+    for activity in parsed.activities:
+        TrainingActivity.objects.update_or_create(
+            content_id=activity.content_id,
+            defaults={
+                "stat": activity.stat,
+                "text": activity.text,
+                "position": activity.position,
+            },
+        )
+    TrainingActivity.objects.exclude(
+        content_id__in=[activity.content_id for activity in parsed.activities]
+    ).delete()
+    report.activities = len(parsed.activities)
+
     _load_rewards(catalogue, report)
     report.rewards = warnings_for(catalogue)
     return report
@@ -195,6 +231,7 @@ def check_content(content_dir: Path | None = None, rewards_path: Path | None = N
     report = LoadReport(
         days=len(parsed.days),
         habits=len(parsed.habits),
+        activities=len(parsed.activities),
         heroes=len(catalogue.heroes),
         items=len(catalogue.items),
         stickers=len(catalogue.stickers),

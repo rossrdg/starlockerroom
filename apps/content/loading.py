@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -86,10 +87,19 @@ class ParsedHabit:
     position: int
 
 
+@dataclass(frozen=True)
+class ParsedActivity:
+    content_id: str
+    stat: str
+    text: str
+    position: int
+
+
 @dataclass
 class ParsedContent:
     days: list[ParsedDay] = field(default_factory=list)
     habits: list[ParsedHabit] = field(default_factory=list)
+    activities: list[ParsedActivity] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -295,12 +305,73 @@ def _parse_habits(path: Path, collector: Collector) -> list[ParsedHabit]:
 
 
 # ---------------------------------------------------------------------------
+# "Днес тренирах" (slice 8b)
+# ---------------------------------------------------------------------------
+
+
+def _parse_activities(
+    path: Path, skills: Sequence[str], collector: Collector
+) -> list[ParsedActivity]:
+    """The activities of the afternoon; each feeds exactly one of ``skills``."""
+    data = _load_toml(path, collector)
+    if data is None:
+        return []
+    raw_activities = data.get("activity", [])
+    if not isinstance(raw_activities, list) or not raw_activities:
+        collector.add(path, "at least one [[activity]] is required")
+        return []
+
+    activities: list[ParsedActivity] = []
+    seen: set[str] = set()
+    for position, raw in enumerate(raw_activities, start=1):
+        if not isinstance(raw, dict):
+            collector.add(path, f"activity {position} must be a table")
+            continue
+        content_id = str(raw.get("id", "") or "").strip()
+        name = content_id or position
+        if not content_id:
+            collector.add(path, f"activity {position} has no id")
+        if content_id in seen:
+            collector.add(path, f"activity id {content_id} is used twice")
+        seen.add(content_id)
+        stat = str(raw.get("stat", "") or "").strip()
+        if stat not in skills:
+            collector.add(
+                path,
+                f"activity {name} feeds {stat or 'nothing'}; "
+                f"it must be one of training.skills in game.toml: {', '.join(skills)}",
+            )
+        text = str(raw.get("text", "") or "")
+        if not text.strip():
+            collector.add(path, f"activity {name} has no text")
+        if EMOJI.search(text):
+            collector.add(path, f"activity {name} text contains an emoji")
+        activities.append(
+            ParsedActivity(
+                content_id=content_id,
+                stat=stat,
+                text=text.strip(),
+                position=int(raw.get("position", position) or position),
+            )
+        )
+
+    fed = {activity.stat for activity in activities}
+    for skill in skills:
+        if skill not in fed:
+            collector.add(path, f"no activity feeds {skill}")
+    return activities
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
 
-def read_content(content_dir: Path) -> ParsedContent:
+def read_content(content_dir: Path, skills: Sequence[str]) -> ParsedContent:
     """Read and validate everything under ``content_dir``.
+
+    ``skills`` are the stats the afternoon may feed (``training.skills`` in
+    game.toml); every activity names one of them, and each has an activity.
 
     Raises :class:`ContentError` with every problem found, so that nothing is
     half-loaded and the editor sees the full list at once.
@@ -310,11 +381,14 @@ def read_content(content_dir: Path) -> ParsedContent:
 
     days_dir = content_dir / "days"
     habits_path = content_dir / "habits.toml"
+    training_path = content_dir / "training.toml"
 
     if not days_dir.is_dir():
         collector.add(days_dir, "folder with the days is missing")
     if not habits_path.is_file():
         collector.add(habits_path, "file with the habits is missing")
+    if not training_path.is_file():
+        collector.add(training_path, "file with the training activities is missing")
 
     for path in sorted(days_dir.glob("*.toml")) if days_dir.is_dir() else []:
         day = _parse_day(path, collector)
@@ -323,6 +397,8 @@ def read_content(content_dir: Path) -> ParsedContent:
 
     if habits_path.is_file():
         parsed.habits = _parse_habits(habits_path, collector)
+    if training_path.is_file():
+        parsed.activities = _parse_activities(training_path, skills, collector)
 
     _check_across_files(parsed, collector)
 

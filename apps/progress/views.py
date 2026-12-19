@@ -17,9 +17,9 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 
-from apps.content.models import Habit
+from apps.content.models import Habit, TrainingActivity
 from apps.progress import extensions, services
-from apps.progress.forms import DayForm, HabitsForm, QuizForm
+from apps.progress.forms import DayForm, HabitsForm, QuizForm, TrainingForm
 from apps.progress.labels import STAT_LABELS
 from apps.progress.rules import Kind, Refusal
 from config import clock
@@ -39,6 +39,10 @@ def _habits() -> list[Habit]:
     return list(Habit.objects.order_by("position"))
 
 
+def _activities() -> list[TrainingActivity]:
+    return list(TrainingActivity.objects.order_by("position"))
+
+
 @require_safe
 @never_cache
 def play(request: HttpRequest) -> HttpResponse:
@@ -56,6 +60,7 @@ def play(request: HttpRequest) -> HttpResponse:
             "card": card,
             "day_done": progress.today.started and progress.today.quiz_done,
             "habits_form": HabitsForm(habits=_habits()),
+            "training_form": TrainingForm(activities=_activities()),
             "stories": services.stories(request.child, now),
             "extensions": [
                 {
@@ -83,6 +88,8 @@ def _tell(request: HttpRequest, award: services.Award) -> HttpResponse:
     parts = [_("+%(xp)s XP.") % {"xp": award.xp}]
     if award.stat:
         parts.append(_("+1 %(stat)s.") % {"stat": STAT_LABELS[award.stat]})
+    for name, points in award.grown.items():
+        parts.append(_("+%(n)s %(stat)s.") % {"n": points, "stat": STAT_LABELS[name]})
     messages.success(request, " ".join(parts))
     if award.bonus:
         messages.success(
@@ -140,6 +147,28 @@ def habits(request: HttpRequest) -> HttpResponse:
         return redirect("progress:play")
     # The answers end here: they give the same XP and are stored nowhere.
     return _tell(request, services.act(request.child, Kind.HABITS, clock.now()))
+
+
+@require_POST
+@child_required
+def training(request: HttpRequest) -> HttpResponse:
+    """Днес тренирах: the ids of the ticked activities, or "rest". Never points."""
+    form = TrainingForm(request.POST, activities=_activities())
+    if not form.is_valid():
+        return HttpResponseBadRequest()
+    if form.is_empty:
+        messages.info(request, _("Отметни какво си тренирал или натисни „Днес почивах“."))
+        return redirect("progress:play")
+    try:
+        award = services.act(
+            request.child,
+            Kind.TRAINING,
+            clock.now(),
+            activities=form.cleaned_data["activities"],
+        )
+    except services.UnknownActivity:
+        return HttpResponseBadRequest()
+    return _tell(request, award)
 
 
 @require_safe
