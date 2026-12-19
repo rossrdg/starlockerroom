@@ -133,6 +133,6 @@ id = "d"
 text = "Само на финали"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Rosen Gurgov"
+reviewed_on = "2026-12-19"
+reviewed_hash = "ced7c55e2d18cf01979ec8609d526130daf57992d39c00cd9961fae1f802fbd4"
