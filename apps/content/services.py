@@ -175,7 +175,8 @@ def _load_rules(parsed: ParsedContent) -> None:
         )
         row.points.all().delete()
         RulePoint.objects.bulk_create(
-            RulePoint(rule=row, number=p.number, title=p.title, text=p.text) for p in rule.points
+            RulePoint(rule=row, number=p.number, title=p.title, text=p.text, x=p.x, y=p.y)
+            for p in rule.points
         )
         row.questions.all().delete()
         for question in rule.questions:

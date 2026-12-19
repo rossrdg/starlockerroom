@@ -8,6 +8,7 @@ files are never touched.
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import pytest
 from django.test import Client
@@ -254,3 +255,69 @@ def test_81_no_new_field_or_kind_for_the_rule() -> None:
     fields = {field.name for field in Action._meta.concrete_fields}
     assert "rule" not in " ".join(fields)
     assert not any("rule" in kind.value for kind in Kind)
+
+
+# --- Slice 8d, behaviours 85-89: the points open on the picture -------------------------
+
+
+def rule_card(html: str) -> str:
+    start = html.index("<h2>Футболно игрище</h2>")
+    return html[start : html.index("</details>\n\n", html.index('class="legend"', start))]
+
+
+def test_85_every_point_is_a_button_on_the_picture(content, kid) -> None:
+    for url in (reverse("progress:play"), reverse("progress:rules-rule", args=[1])):
+        html = kid.get(url).content.decode()
+        for point in rule_one().points.all():
+            assert f'style="left: {point.x}%; top: {point.y}%"' in html, point.number
+            assert (
+                f'<summary aria-label="{point.number}. {point.title}">{point.number}</summary>'
+                in html
+            )
+            assert f"<strong>{point.title}.</strong> {point.text}</div>" in html
+
+
+def test_85_the_staff_preview_has_the_buttons_too(content, admin_client) -> None:
+    html = admin_client.get(reverse("content:rule-detail", args=[1])).content.decode()
+    assert html.count('<details class="point') == rule_one().points.count()
+
+
+def test_85_every_bubble_is_closed_until_tapped(content, kid) -> None:
+    html = page(kid)
+    assert '<details class="point' in html
+    assert "<details open" not in html
+    assert 'class="legend" open' not in html
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "classes"),
+    [(50, 50, "point"), (50.01, 50, "point left"), (20, 70, "point"), (20, 70.5, "point up"),
+     (90, 90, "point left up")],
+)  # fmt: skip
+def test_86_the_bubble_turns_towards_the_middle(content, kid, x, y, classes) -> None:
+    rule_one().points.filter(number=1).update(x=x, y=y)
+    assert f'<details class="{classes}" style="left: ' in page(kid)
+
+
+def test_87_all_points_stay_as_a_list(content, kid) -> None:
+    html = page(kid)
+    start = html.index('<details class="legend">')
+    legend = html[start : html.index("</details>", start)]
+    assert "<summary>Всички точки</summary>" in legend
+    numbers = [int(n) for n in re.findall(r'<li value="(\d+)">', legend)]
+    assert numbers == sorted(numbers) == list(range(1, rule_one().points.count() + 1))
+
+
+def test_88_no_javascript(content, kid) -> None:
+    for url in (reverse("progress:play"), reverse("progress:rules-rule", args=[1])):
+        html = kid.get(url).content.decode().lower()
+        assert "<script" not in html
+        assert "onclick" not in html
+
+
+def test_89_without_its_picture_there_are_no_buttons(content, kid, settings, tmp_path) -> None:
+    settings.ART_DIR = tmp_path
+    html = page(kid)
+    assert '<details class="point' not in html
+    assert '<details class="legend" open>' in html
+    assert rule_one().points.get(number=1).text in html

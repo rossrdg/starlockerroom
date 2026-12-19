@@ -1,12 +1,24 @@
-{% load i18n static %}
-{# The rule of the week: the picture carries only the numbers, the legend says what they are. #}
+{% load i18n static l10n %}
+{# The rule of the week. The picture has no numbers: the page puts a button on #}
+{# each point (x, y in per cent); a tap opens its bubble. No JavaScript (slice 8d). #}
 <h2>{{ rule.title }}</h2>
 {% if rule.has_image %}
-  <img class="rule" src="{% static rule.art %}" width="800" alt="{% blocktranslate with title=rule.title %}{{ title }} - картинка с номерата от легендата{% endblocktranslate %}" loading="lazy">
+  <div class="rule-figure">
+    <img class="rule" src="{% static rule.art %}" width="800" alt="{% blocktranslate with title=rule.title %}{{ title }} - натисни номер, за да видиш какво е{% endblocktranslate %}" loading="lazy">
+    {% for point in rule.points.all %}
+      <details class="point{% if point.opens_left %} left{% endif %}{% if point.opens_up %} up{% endif %}" style="left: {{ point.x|unlocalize }}%; top: {{ point.y|unlocalize }}%">
+        <summary aria-label="{{ point.number }}. {{ point.title }}">{{ point.number }}</summary>
+        <div class="bubble"><strong>{{ point.title }}.</strong> {{ point.text }}</div>
+      </details>
+    {% endfor %}
+  </div>
 {% endif %}
 {{ rule.body|linebreaks }}
-<ol class="legend">
-  {% for point in rule.points.all %}
-    <li value="{{ point.number }}"><strong>{{ point.title }}.</strong> {{ point.text }}</li>
-  {% endfor %}
-</ol>
+<details class="legend"{% if not rule.has_image %} open{% endif %}>
+  <summary>{% translate "Всички точки" %}</summary>
+  <ol class="legend">
+    {% for point in rule.points.all %}
+      <li value="{{ point.number }}"><strong>{{ point.title }}.</strong> {{ point.text }}</li>
+    {% endfor %}
+  </ol>
+</details>

@@ -206,7 +206,7 @@ class Rule(Reviewable):
         parts = [
             self.title,
             self.body,
-            *(f"{p.number}:{p.title}:{p.text}" for p in self.points.all()),
+            *(f"{p.number}:{p.title}:{p.text}:{p.x},{p.y}" for p in self.points.all()),
         ]
         for question in self.questions.all():
             parts += [
@@ -227,6 +227,11 @@ class Rule(Reviewable):
         return self.has_image and super().is_verified
 
 
+#: Where a point's bubble turns towards the middle of the picture (per cent).
+HALF = 50
+LOW = 70
+
+
 class RulePoint(models.Model):
     """One numbered point of the legend; the number is on the picture."""
 
@@ -234,6 +239,9 @@ class RulePoint(models.Model):
     number = models.PositiveSmallIntegerField()
     title = models.CharField(max_length=200)
     text = models.TextField()
+    #: The centre of its button on the picture, in per cent (slice 8d).
+    x = models.DecimalField(max_digits=5, decimal_places=2)
+    y = models.DecimalField(max_digits=5, decimal_places=2)
 
     class Meta:
         ordering = ["number"]
@@ -243,6 +251,16 @@ class RulePoint(models.Model):
 
     def __str__(self) -> str:
         return f"{self.number}. {self.title}"
+
+    @property
+    def opens_left(self) -> bool:
+        """Its bubble opens towards the middle: left on the right half."""
+        return self.x > HALF
+
+    @property
+    def opens_up(self) -> bool:
+        """Up near the bottom, so it never runs off the picture."""
+        return self.y > LOW
 
 
 class RuleQuestion(models.Model):
