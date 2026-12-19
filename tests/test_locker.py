@@ -56,15 +56,12 @@ def hero_file(art_dir: Path, hero: str) -> Path:
 
 
 @pytest.fixture
-def content(settings, tmp_path: Path, art_dir: Path) -> None:
+def content(settings, art_dir: Path) -> None:
     """The real days and the real catalogue; days served although unverified.
 
     Both heroes have a picture (unchecked), so with unverified content served
     both are offered - a hero is chosen by its picture alone.
     """
-    folder = tmp_path / "clips"
-    folder.mkdir()
-    settings.CONTENT_VIDEO_DIR = folder
     settings.SERVE_UNVERIFIED_CONTENT = True
     for hero in HEROES:
         webp(hero_file(art_dir, hero), (768, 1024))

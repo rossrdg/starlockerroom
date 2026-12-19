@@ -21,11 +21,7 @@
   {% for stat in summary.card %}
     <li>
       <span>{{ stat.label }}</span>
-      {% if stat.locked %}
-        <span class="muted">{% translate "Отключва се с клиповете" %}</span>
-      {% else %}
-        <strong>{{ stat.value }}</strong>
-      {% endif %}
+      <strong>{{ stat.value }}</strong>
     </li>
   {% endfor %}
 </ul>

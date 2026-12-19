@@ -98,7 +98,7 @@ def test_application_refuses_to_start_without_game_toml(start_app, tmp_path: Pat
     ("old", "new", "named"),
     [
         ("habits = 10", "", r"xp\.action\.habits"),
-        ("clip = 15", "clip = 0", r"xp\.action\.clip"),
+        ("story = 10", "story = 0", r"xp\.action\.story"),
         ("quiz_wrong_answer_divisor = 2", "quiz_wrong_answer_divisor = 0", "divisor"),
         ("3 = 10", '"0" = 10', r"xp\.streak_bonus"),
         ("3 = 10", '"three" = 10', r"xp\.streak_bonus"),
@@ -120,6 +120,13 @@ def test_a_broken_key_of_the_daily_cycle_is_named(
     assert old in REAL_GAME_TOML
     with pytest.raises(ImproperlyConfigured, match=named):
         load_game_config(write(tmp_path, REAL_GAME_TOML.replace(old, new, 1)))
+
+
+def test_an_unknown_action_is_refused(tmp_path: Path) -> None:
+    """Slice 8a, behaviour 52: the clip's XP left in the file stops the start."""
+    text = REAL_GAME_TOML.replace("story = 10", "story = 10\nclip = 15", 1)
+    with pytest.raises(ImproperlyConfigured, match=r"unknown action xp\.action\.clip"):
+        load_game_config(write(tmp_path, text))
 
 
 def test_an_empty_streak_bonus_table_is_refused(tmp_path: Path) -> None:

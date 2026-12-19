@@ -127,7 +127,6 @@ def write_env_file() -> None:
     )
     ENV_FILE.write_text(template, encoding="utf-8")
     print(f"Създадох {ENV_FILE.name} с генериран SECRET_KEY и парола за базата.")
-    print("Попълни CONTENT_VIDEO_DIR с абсолютен път до папката с клиповете.")
 
 
 def install_hooks(root: Path = ROOT, which: Callable[[str], str | None] = shutil.which) -> None:

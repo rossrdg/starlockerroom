@@ -24,11 +24,7 @@
       {% for stat in card %}
         <li>
           <span>{{ stat.label }}</span>
-          {% if stat.locked %}
-            <span class="muted">{% translate "Отключва се с клиповете" %}</span>
-          {% else %}
-            <strong>{{ stat.value }}</strong>
-          {% endif %}
+          <strong>{{ stat.value }}</strong>
         </li>
       {% endfor %}
     </ul>
@@ -84,24 +80,6 @@
       </section>
 
       {% if today.started %}
-        {% if progress.clip %}
-          <section class="panel">
-            <p class="muted">{% translate "Следобед · Клип" %}</p>
-            <h2>{{ progress.clip.title }}</h2>
-            <video controls preload="metadata" playsinline src="{% url 'progress:video' %}"></video>
-            {{ progress.clip.coach_tip|linebreaks }}
-            {% if today.clip_done %}
-              <p class="badge ok">{% translate "Гледано" %}</p>
-            {% else %}
-              <form method="post" action="{% url 'progress:clip' %}">
-                {% csrf_token %}
-                <input type="hidden" name="day" value="{{ day.number }}">
-                <button type="submit">{% translate "Гледах" %}</button>
-              </form>
-            {% endif %}
-          </section>
-        {% endif %}
-
         <section class="panel">
           <p class="muted">{% translate "Вечер · Въпрос" %}</p>
           <h2>{{ day.quiz_question }}</h2>

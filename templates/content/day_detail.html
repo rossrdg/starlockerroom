@@ -22,24 +22,6 @@
     {% endfor %}
   </div>
 
-  <h2>Следобед</h2>
-  <div class="panel">
-    {% if clip %}
-      <p><strong>{{ clip.title }}</strong> <span class="badge">{{ clip.get_skill_display }}</span></p>
-      {% if clip_available %}
-        <video controls preload="metadata" width="100%">
-          <source src="{% url 'content:clip-video' clip.content_id %}" type="video/mp4">
-        </video>
-      {% else %}
-        <p class="badge warn">Клипът за тази седмица още не е качен</p>
-        <p class="muted">Очакван файл: {{ clip.filename }}</p>
-      {% endif %}
-      <p>{{ clip.coach_tip }}</p>
-    {% else %}
-      <p class="badge warn">За този ден няма клип</p>
-    {% endif %}
-  </div>
-
   <h2>Вечер</h2>
   <div class="panel">
     <p><strong>{{ day.quiz_question }}</strong></p>

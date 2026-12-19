@@ -11,8 +11,7 @@ from typing import Any
 
 from django.contrib import admin
 
-from apps.content.models import Clip, Day, DefaultLayer, Figure, Habit, Hero, QuizOption, Reward
-from apps.content.services import video_is_available
+from apps.content.models import Day, DefaultLayer, Figure, Habit, Hero, QuizOption, Reward
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -47,15 +46,6 @@ class DayAdmin(ReadOnlyAdmin):
     @admin.display(boolean=True, description="проверен")
     def verified(self, obj: Day) -> bool:
         return obj.is_verified
-
-
-@admin.register(Clip)
-class ClipAdmin(ReadOnlyAdmin):
-    list_display = ("content_id", "skill", "first_day", "last_day", "video_present")
-
-    @admin.display(boolean=True, description="видеото е качено")
-    def video_present(self, obj: Clip) -> bool:
-        return video_is_available(obj)
 
 
 @admin.register(Habit)

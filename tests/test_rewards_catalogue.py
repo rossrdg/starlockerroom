@@ -76,7 +76,6 @@ def catalogue(settings, tmp_path: Path):
     """A small catalogue in a temporary file, pictures in a temporary static/."""
     settings.ART_DIR = tmp_path / "static"
     settings.ART_DIR.mkdir()
-    settings.CONTENT_VIDEO_DIR = tmp_path / "clips"
     settings.REWARDS_PATH = tmp_path / "rewards.toml"
 
     def write(*parts: str) -> Path:
@@ -127,6 +126,8 @@ def test_the_command_counts_the_rewards(catalogue) -> None:
         ((HERO, ITEM, STICKER.replace('"sticker-a"', '"boots-a"')), "already used"),
         ((HERO, ITEM.replace('slot = "boots"', 'slot = "hat"')), "slot must be one of"),
         ((HERO, ITEM.replace('kind = "level"', 'kind = "goals"')), "unlock.kind must be"),
+        # Slice 8a, behaviour 56: the clips' condition went with the clips.
+        ((HERO, STICKER.replace('kind = "days"', 'kind = "clips"')), "unlock.kind must be"),
         ((HERO, ITEM.replace("n = 2", "n = 0")), "unlock.n must be"),
         ((HERO, ITEM.replace("n = 2", "n = 16")), "above the last level"),
         ((HERO, ITEM.replace("n = 2", "n = 1")), "level 1 is no condition"),
@@ -187,19 +188,6 @@ def test_a_removed_reward_goes_and_the_childs_choice_stays(catalogue, parent) ->
 
 
 # --- 4: warnings, not errors ---------------------------------------------------------
-
-
-def test_clips_without_any_video_are_a_warning(catalogue, settings) -> None:
-    catalogue(HERO, STICKER.replace('kind = "days"', 'kind = "clips"'))
-    report = check_content()
-    assert report.rewards.clips_without_videos == ["sticker-a"]
-    out = StringIO()
-    call_command("load_content", "--check", stdout=out)
-    assert "никое дете не може" in out.getvalue()
-
-    settings.CONTENT_VIDEO_DIR.mkdir()  # one video of the real clips is enough
-    (settings.CONTENT_VIDEO_DIR / "clip-01-dribble.mp4").write_bytes(b"x")
-    assert check_content().rewards.clips_without_videos == []
 
 
 def test_missing_and_unchecked_pictures_are_warnings(catalogue, settings) -> None:

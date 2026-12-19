@@ -17,7 +17,7 @@ from typing import Any
 
 from django.core.exceptions import ImproperlyConfigured
 
-ACTIONS = ("story", "clip", "quiz", "habits")
+ACTIONS = ("story", "quiz", "habits")
 STATS = ("dribble", "shooting", "passing", "speed", "discipline", "game_iq")
 
 
@@ -56,6 +56,13 @@ def _validate(config: dict[str, Any], path: Path) -> None:
     for action in ACTIONS:
         dotted = f"xp.action.{action}"
         _positive_int(_require(config, dotted, path), dotted, path)
+    # An action the game does not know is a leftover, not a setting: the weekly
+    # clip's XP stayed in the file once - better a refusal than a number that
+    # silently does nothing.
+    unknown = sorted(set(config["xp"]["action"]) - set(ACTIONS))
+    if unknown:
+        names = ", ".join(f"xp.action.{name}" for name in unknown)
+        raise ImproperlyConfigured(f"{path}: unknown action {names}")
 
     wrong = _require(config, "xp.quiz_wrong_answer_divisor", path)
     _positive_int(wrong, "xp.quiz_wrong_answer_divisor", path)

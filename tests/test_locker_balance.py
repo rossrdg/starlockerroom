@@ -5,7 +5,8 @@ the real data/game.toml. Change a threshold in either file so that the locker
 stops making sense, and this fails - like the curve of the levels does.
 
 Measured when written (200 children each): a perfect child gets all 16
-stickers, 9 items without clips and 11 with; a typical child 13-16 stickers
+stickers and 9 items (11 with the weekly clips, dropped in slice 8a; the items of
+levels 11 and 12 wait for slice 8b); a typical child 13-16 stickers
 (median 15) and 8-9 items; a weak child 11-14 stickers and 7-8 items. The album
 is generous - decisions.md, slice 7, says so and leaves the tuning to after the
 pilot.
@@ -22,8 +23,7 @@ from apps.locker import rules
 from apps.locker.rules import Condition, Unlock
 from apps.progress.rules import Record
 from tests.test_progress_simulation import (
-    PERFECT_NO_CLIPS,
-    PERFECT_WITH_CLIPS,
+    PERFECT,
     TYPICAL,
     WEAK,
     Profile,
@@ -65,16 +65,22 @@ def at_the_end(profile: Profile, kind: str) -> list[int]:
     return found
 
 
-def test_every_sticker_is_reachable_without_clips() -> None:
+def test_every_sticker_is_reachable() -> None:
     total = len(catalogue()["sticker"])
-    assert set(at_the_end(PERFECT_NO_CLIPS, "sticker")) == {total}
+    assert set(at_the_end(PERFECT, "sticker")) == {total}
 
 
-def test_every_item_is_reachable_with_clips_and_up_to_level_10_without() -> None:
+#: Slice 8a, behaviour 58: the items above level 10 wait for slice 8b, whose
+#: afternoon XP brings a perfect child past level 10 again.
+WAITING_FOR_8B = 10
+
+
+def test_every_item_up_to_level_10_is_reachable() -> None:
     items = catalogue()["item"]
-    assert set(at_the_end(PERFECT_WITH_CLIPS, "item")) == {len(items)}
-    up_to_10 = sum(1 for _id, unlock in items if unlock.n <= 10)
-    assert set(at_the_end(PERFECT_NO_CLIPS, "item")) == {up_to_10}
+    up_to_10 = sum(1 for _id, unlock in items if unlock.n <= WAITING_FOR_8B)
+    assert set(at_the_end(PERFECT, "item")) == {up_to_10}
+    waiting = [content_id for content_id, unlock in items if unlock.n > WAITING_FOR_8B]
+    assert waiting, "nothing waits for 8b any more - give the full catalogue back its test"
 
 
 def test_a_weak_child_still_fills_part_of_the_locker() -> None:

@@ -46,13 +46,7 @@ def test_application_refuses_to_start_without_database_name(start_app) -> None:
     assert "Traceback" not in finished.stderr.split("ImproperlyConfigured")[-1]
 
 
-def test_application_refuses_to_start_without_video_directory(start_app) -> None:
+def test_application_starts_without_the_old_video_directory(start_app) -> None:
+    """Slice 8a, behaviour 55: the clips are gone, and CONTENT_VIDEO_DIR with them."""
     finished = start_app(CONTENT_VIDEO_DIR=None)
-    assert finished.returncode != 0
-    assert "CONTENT_VIDEO_DIR" in finished.stderr
-
-
-def test_application_starts_when_video_directory_is_missing_on_disk(start_app) -> None:
-    """The clips live outside the repo: a missing folder is no reason not to start."""
-    finished = start_app(CONTENT_VIDEO_DIR="/nonexistent/starlockerroom-media/clips")
     assert finished.returncode == 0, finished.stderr

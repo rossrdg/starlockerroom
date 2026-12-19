@@ -79,24 +79,6 @@ class ParsedDay:
 
 
 @dataclass(frozen=True)
-class ParsedClip:
-    path: Path
-    content_id: str
-    skill: str
-    title: str
-    filename: str
-    duration_seconds: int
-    coach_tip: str
-    first_day: int
-    last_day: int
-    sources: tuple[str, ...]
-    review: ParsedReview
-
-    def covers(self, day_number: int) -> bool:
-        return self.first_day <= day_number <= self.last_day
-
-
-@dataclass(frozen=True)
 class ParsedHabit:
     content_id: str
     title: str
@@ -107,7 +89,6 @@ class ParsedHabit:
 @dataclass
 class ParsedContent:
     days: list[ParsedDay] = field(default_factory=list)
-    clips: list[ParsedClip] = field(default_factory=list)
     habits: list[ParsedHabit] = field(default_factory=list)
 
 
@@ -271,42 +252,8 @@ def _parse_day(path: Path, collector: Collector) -> ParsedDay | None:
 
 
 # ---------------------------------------------------------------------------
-# Clips and habits
+# Habits
 # ---------------------------------------------------------------------------
-
-
-def _parse_clip(path: Path, collector: Collector) -> ParsedClip | None:
-    from apps.content.models import Clip
-
-    data = _load_toml(path, collector)
-    if data is None:
-        return None
-
-    skill = collector.text(path, data, "skill")
-    if skill and skill not in Clip.SKILLS:
-        collector.add(path, f"skill must be one of {', '.join(Clip.SKILLS)}, got {skill}")
-
-    first_day = collector.whole_number(path, data, "first_day")
-    last_day = collector.whole_number(path, data, "last_day")
-    if first_day and last_day and last_day < first_day:
-        collector.add(path, "last_day is before first_day")
-
-    review = collector.review(path, data)
-    sources = collector.string_list(path, data, "sources")
-
-    return ParsedClip(
-        path=path,
-        content_id=collector.text(path, data, "id"),
-        skill=skill,
-        title=collector.text(path, data, "title"),
-        filename=collector.text(path, data, "filename"),
-        duration_seconds=collector.whole_number(path, data, "duration_seconds"),
-        coach_tip=collector.text(path, data, "coach_tip"),
-        first_day=first_day,
-        last_day=last_day,
-        sources=sources,
-        review=review,
-    )
 
 
 def _parse_habits(path: Path, collector: Collector) -> list[ParsedHabit]:
@@ -362,7 +309,6 @@ def read_content(content_dir: Path) -> ParsedContent:
     parsed = ParsedContent()
 
     days_dir = content_dir / "days"
-    clips_dir = content_dir / "clips"
     habits_path = content_dir / "habits.toml"
 
     if not days_dir.is_dir():
@@ -374,11 +320,6 @@ def read_content(content_dir: Path) -> ParsedContent:
         day = _parse_day(path, collector)
         if day is not None:
             parsed.days.append(day)
-
-    for path in sorted(clips_dir.glob("*.toml")) if clips_dir.is_dir() else []:
-        clip = _parse_clip(path, collector)
-        if clip is not None:
-            parsed.clips.append(clip)
 
     if habits_path.is_file():
         parsed.habits = _parse_habits(habits_path, collector)
@@ -394,11 +335,3 @@ def _check_across_files(parsed: ParsedContent, collector: Collector) -> None:
     numbers = [day.number for day in parsed.days]
     for number in sorted({n for n in numbers if numbers.count(n) > 1}):
         collector.add("data/content/days", f"day {number} is described in more than one file")
-
-    for day in parsed.days:
-        covering = [clip for clip in parsed.clips if clip.covers(day.number)]
-        if len(covering) > 1:
-            names = ", ".join(clip.content_id for clip in covering)
-            collector.add(day.path, f"day {day.number} is covered by several clips: {names}")
-        elif not covering and parsed.clips:
-            collector.add(day.path, f"day {day.number} has no weekly clip")

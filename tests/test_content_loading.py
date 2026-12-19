@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from django.conf import settings
 from django.core.management import CommandError, call_command
 
 from apps.content.loading import ContentError, read_content
-from apps.content.models import Clip, Day, Habit, QuizOption
+from apps.content.models import Day, Habit, QuizOption
 from apps.content.services import load_content
 
 pytestmark = pytest.mark.django_db
@@ -41,11 +42,11 @@ def problems_of(root: Path) -> list[str]:
 
 def test_loading_twice_changes_nothing(content_copy: Path) -> None:
     first = load_content(content_copy)
-    counts = (Day.objects.count(), QuizOption.objects.count(), Clip.objects.count())
+    counts = (Day.objects.count(), QuizOption.objects.count())
     second = load_content(content_copy)
 
-    assert (first.days, first.clips, first.habits) == (second.days, second.clips, second.habits)
-    assert counts == (Day.objects.count(), QuizOption.objects.count(), Clip.objects.count())
+    assert (first.days, first.habits) == (second.days, second.habits)
+    assert counts == (Day.objects.count(), QuizOption.objects.count())
     assert Day.objects.count() == len(list((content_copy / "days").glob("*.toml")))
     assert Habit.objects.count() == 2
 
@@ -208,15 +209,23 @@ def test_command_reports_every_problem_at_once(content_copy: Path) -> None:
 def test_the_real_content_loads(settings) -> None:
     call_command("load_content")
     assert Day.objects.count() >= 3
-    assert Clip.objects.count() == 5
 
 
-def test_require_media_fails_while_the_videos_are_missing(tmp_path: Path, settings) -> None:
-    settings.CONTENT_VIDEO_DIR = tmp_path / "no-clips-here"
-    with pytest.raises(CommandError, match="Липсващи видео файлове"):
+# --- Slice 8a, behaviour 54: content without clips --------------------------------
+
+
+def test_there_is_no_clips_folder() -> None:
+    assert not (REAL_CONTENT / "clips").exists()
+
+
+@pytest.mark.parametrize("check", [True, False])
+def test_the_report_does_not_mention_clips(check: bool) -> None:
+    out = StringIO()
+    call_command("load_content", *(["--check"] if check else []), stdout=out)
+    assert "дни" in out.getvalue()
+    assert "клип" not in out.getvalue().lower()
+
+
+def test_require_media_is_gone() -> None:
+    with pytest.raises(CommandError, match="unrecognized arguments"):
         call_command("load_content", "--check", "--require-media")
-
-
-def test_check_passes_while_the_videos_are_missing(tmp_path: Path, settings) -> None:
-    settings.CONTENT_VIDEO_DIR = tmp_path / "no-clips-here"
-    call_command("load_content", "--check")

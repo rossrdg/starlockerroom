@@ -25,7 +25,7 @@ from apps.progress.rules import Kind
 from config import clock
 
 #: Kinds in the order the day goes; also the order of the counts in the download.
-KIND_ORDER = (Kind.STORY, Kind.CLIP, Kind.QUIZ, Kind.HABITS, Kind.STREAK_BONUS)
+KIND_ORDER = (Kind.STORY, Kind.QUIZ, Kind.HABITS, Kind.STREAK_BONUS)
 
 
 def _days_started(child: Child) -> int:

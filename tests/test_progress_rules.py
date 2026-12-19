@@ -17,7 +17,7 @@ from apps.progress.rules import Kind, Record, Refusal, Screen, Today
 D1 = dt.date(2026, 12, 7)
 ALL = dict.fromkeys(range(1, 31), dt.date.min)
 SEASON = 30
-XP = {"story": 10, "clip": 15, "quiz": 25, "habits": 10}
+XP = {"story": 10, "quiz": 25, "habits": 10}
 BONUS = {"3": 10, "5": 20, "7": 40}
 THRESHOLDS = [0, 30, 100, 200, 330, 490, 680, 900, 1150, 1430, 1740, 2080, 2450, 2850, 3280]
 NAMES = ["dribble", "shooting", "passing", "speed", "discipline", "game_iq"]
@@ -72,27 +72,18 @@ def test_a_started_day_closes_at_midnight() -> None:
     history = [read(1, day(1))]
     tomorrow = rules.today(history, day(2), ALL, SEASON)
     assert rules.refusal(tomorrow, Kind.QUIZ, day_number=1) is Refusal.DAY_OVER
-    assert rules.refusal(tomorrow, Kind.CLIP, day_number=1, video_available=True) is (
-        Refusal.DAY_OVER
-    )
 
 
 def test_the_done_flags_belong_to_the_open_day() -> None:
     history = [
         read(1, day(1)),
-        Record(Kind.CLIP, day(1), 1, xp=15, stat="dribble"),
         Record(Kind.QUIZ, day(1), 1, xp=12, correct=False),
         Record(Kind.HABITS, day(1), xp=10, stat="discipline"),
     ]
     state = rules.today(history, day(1), ALL, SEASON)
-    assert (state.clip_done, state.quiz_done, state.quiz_correct, state.habits_done) == (
-        True,
-        True,
-        False,
-        True,
-    )
+    assert (state.quiz_done, state.quiz_correct, state.habits_done) == (True, False, True)
     next_day = rules.today(history, day(2), ALL, SEASON)
-    assert (next_day.clip_done, next_day.quiz_done, next_day.habits_done) == (False, False, False)
+    assert (next_day.quiz_done, next_day.habits_done) == (False, False)
 
 
 def test_an_unavailable_next_day_means_waiting_never_skipping() -> None:
@@ -133,29 +124,25 @@ def playing(**flags: bool) -> Today:
 
 
 @pytest.mark.parametrize(
-    ("state", "kind", "day_number", "video", "expected"),
+    ("state", "kind", "day_number", "expected"),
     [
-        (playing(), Kind.STORY, 4, False, None),
-        (playing(started=True), Kind.STORY, 4, False, Refusal.DONE),
-        (playing(), Kind.STORY, 3, False, Refusal.DAY_OVER),
-        (playing(), Kind.STORY, None, False, Refusal.DAY_OVER),
-        (playing(), Kind.CLIP, 4, True, Refusal.STORY_FIRST),
-        (playing(), Kind.QUIZ, 4, False, Refusal.STORY_FIRST),
-        (playing(started=True), Kind.CLIP, 4, False, Refusal.NO_VIDEO),
-        (playing(started=True), Kind.CLIP, 4, True, None),
-        (playing(started=True, clip_done=True), Kind.CLIP, 4, True, Refusal.DONE),
-        (playing(started=True), Kind.QUIZ, 4, False, None),
-        (playing(started=True, quiz_done=True), Kind.QUIZ, 4, False, Refusal.DONE),
-        (Today(Screen.WAITING), Kind.STORY, 4, False, Refusal.NOT_PLAYING),
-        (Today(Screen.SEASON_OVER), Kind.QUIZ, 30, False, Refusal.NOT_PLAYING),
-        (playing(), Kind.HABITS, None, False, None),
-        (Today(Screen.WAITING), Kind.HABITS, None, False, None),
-        (playing(habits_done=True), Kind.HABITS, None, False, Refusal.DONE),
-        (Today(Screen.SEASON_OVER), Kind.HABITS, None, False, Refusal.NOT_PLAYING),
+        (playing(), Kind.STORY, 4, None),
+        (playing(started=True), Kind.STORY, 4, Refusal.DONE),
+        (playing(), Kind.STORY, 3, Refusal.DAY_OVER),
+        (playing(), Kind.STORY, None, Refusal.DAY_OVER),
+        (playing(), Kind.QUIZ, 4, Refusal.STORY_FIRST),
+        (playing(started=True), Kind.QUIZ, 4, None),
+        (playing(started=True, quiz_done=True), Kind.QUIZ, 4, Refusal.DONE),
+        (Today(Screen.WAITING), Kind.STORY, 4, Refusal.NOT_PLAYING),
+        (Today(Screen.SEASON_OVER), Kind.QUIZ, 30, Refusal.NOT_PLAYING),
+        (playing(), Kind.HABITS, None, None),
+        (Today(Screen.WAITING), Kind.HABITS, None, None),
+        (playing(habits_done=True), Kind.HABITS, None, Refusal.DONE),
+        (Today(Screen.SEASON_OVER), Kind.HABITS, None, Refusal.NOT_PLAYING),
     ],
 )
-def test_what_the_child_may_do(state, kind, day_number, video, expected) -> None:
-    assert rules.refusal(state, kind, day_number, video_available=video) is expected
+def test_what_the_child_may_do(state, kind, day_number, expected) -> None:
+    assert rules.refusal(state, kind, day_number) is expected
 
 
 def test_nobody_asks_for_a_streak_bonus() -> None:
@@ -170,7 +157,6 @@ def test_nobody_asks_for_a_streak_bonus() -> None:
     ("kind", "correct", "xp"),
     [
         (Kind.STORY, True, 10),
-        (Kind.CLIP, True, 15),
         (Kind.QUIZ, True, 25),
         (Kind.QUIZ, False, 12),
         (Kind.HABITS, True, 10),
@@ -186,17 +172,33 @@ def test_a_streak_bonus_has_no_action_xp() -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "correct", "skill", "stat"),
+    ("kind", "correct", "stat"),
     [
-        (Kind.CLIP, True, "shooting", "shooting"),
-        (Kind.QUIZ, True, None, "game_iq"),
-        (Kind.QUIZ, False, None, None),
-        (Kind.HABITS, True, None, "discipline"),
-        (Kind.STORY, True, None, None),
+        (Kind.QUIZ, True, "game_iq"),
+        (Kind.QUIZ, False, None),
+        (Kind.HABITS, True, "discipline"),
+        (Kind.STORY, True, None),
     ],
 )
-def test_which_stat_an_action_feeds(kind, correct, skill, stat) -> None:
-    assert rules.action_stat(kind, correct, skill) == stat
+def test_which_stat_an_action_feeds(kind, correct, stat) -> None:
+    assert rules.action_stat(kind, correct) == stat
+
+
+def test_nothing_feeds_the_four_skills_yet() -> None:
+    """Slice 8a, behaviour 53: until "Днес тренирах" (8b) they stay at the start."""
+    fed = {
+        rules.action_stat(kind, correct)
+        for kind in Kind
+        if kind is not Kind.STREAK_BONUS
+        for correct in (True, False)
+    }
+    assert fed.isdisjoint({"dribble", "shooting", "passing", "speed"})
+
+
+def test_there_is_no_clip_any_more() -> None:
+    """Slice 8a, behaviour 51: the day is the story, the question and the habits."""
+    assert {kind.value for kind in Kind} == {"story", "quiz", "habits", "streak_bonus"}
+    assert {kind.value for kind in rules.DAY_KINDS} == {"story", "quiz"}
 
 
 def test_total_xp_is_the_sum_of_the_history() -> None:
@@ -228,19 +230,19 @@ def test_a_big_award_shows_the_highest_level_reached() -> None:
 
 def test_the_card_starts_at_40_grows_by_one_and_stops_at_100() -> None:
     history = [
-        Record(Kind.CLIP, D1, 1, stat="dribble"),
-        Record(Kind.CLIP, day(2), 2, stat="dribble"),
-        Record(Kind.QUIZ, D1, 1, correct=False),
+        Record(Kind.QUIZ, D1, 1, correct=True, stat="game_iq"),
+        Record(Kind.QUIZ, day(2), 2, correct=True, stat="game_iq"),
+        Record(Kind.QUIZ, day(3), 3, correct=False),
         *[Record(Kind.HABITS, day(n), stat="discipline") for n in range(1, 80)],
     ]
     card = rules.stats(history, NAMES, 40, 100, 1)
     assert card == {
-        "dribble": 42,
+        "dribble": 40,
         "shooting": 40,
         "passing": 40,
         "speed": 40,
         "discipline": 100,
-        "game_iq": 40,
+        "game_iq": 42,
     }
 
 

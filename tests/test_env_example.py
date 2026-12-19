@@ -42,5 +42,4 @@ def test_required_variables_are_known() -> None:
         "DB_PASSWORD",
         "DB_HOST",
         "DB_PORT",
-        "CONTENT_VIDEO_DIR",
     }

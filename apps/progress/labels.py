@@ -16,6 +16,3 @@ STAT_LABELS = {
     "discipline": _("Дисциплина"),
     "game_iq": _("Игрови разум"),
 }
-
-#: The stats a clip feeds. Until there is a video, the card says how to unlock them.
-TECHNICAL_STATS = ("dribble", "shooting", "passing", "speed")
