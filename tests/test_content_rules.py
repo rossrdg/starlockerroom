@@ -287,3 +287,59 @@ def test_75_an_unverified_rule_is_not_served_in_production(copy: Path, settings)
     settings.SERVE_UNVERIFIED_CONTENT = True
     (Path(settings.ART_DIR) / "rules" / "rule-1.webp").unlink()
     assert [rule.number for rule in rules_for_child()] == [1]
+
+
+# --- Slice 8d, behaviours 83-84 and 90: where the points sit ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [("0", True), ("100", True), ("42.5", True), ("-1", False), ("100.5", False),
+     ('"50"', False), ("true", False)],
+)  # fmt: skip
+def test_83_a_point_sits_from_0_to_100_per_cent(copy: Path, value: str, ok: bool) -> None:
+    edit(rule_file(copy), "x = 75\n", f"x = {value}\n")
+    if ok:
+        read_content(copy, SKILLS, SEASON)
+    else:
+        assert any("point 2: x must be a number from 0 to 100" in p for p in problems_of(copy))
+
+
+@pytest.mark.parametrize("key", ["x", "y"])
+def test_83_a_point_without_its_place_is_named(copy: Path, key: str) -> None:
+    path = rule_file(copy)
+    text = path.read_text(encoding="utf-8")
+    start = text.index("[[point]]\nnumber = 4")
+    line = text.index(f"\n{key} = ", start)
+    end = text.index("\n", line + 1)
+    path.write_text(text[:line] + text[end:], encoding="utf-8")
+    assert any(f"point 4: {key} must be a number" in p for p in problems_of(copy))
+
+
+def test_83_the_places_are_loaded(copy: Path) -> None:
+    load_content(copy)
+    point = Rule.objects.get(number=1).points.get(number=2)
+    assert (float(point.x), float(point.y)) == (75.0, 50.0)
+
+
+def test_84_a_point_moved_unverifies_the_rule(copy: Path) -> None:
+    load_content(copy)
+    sign(copy)
+    edit(rule_file(copy), "x = 75\n", "x = 76\n")
+    load_content(copy)
+    assert not Rule.objects.get(number=1).is_verified
+
+
+def test_84_the_same_place_written_otherwise_is_the_same_rule(copy: Path) -> None:
+    load_content(copy)
+    sign(copy)
+    edit(rule_file(copy), "x = 75\n", "x = 75.0\n")
+    load_content(copy)
+    assert Rule.objects.get(number=1).is_verified
+
+
+def test_90_every_point_of_rule_1_has_its_place() -> None:
+    data = tomllib.loads(rule_file(REAL_CONTENT).read_text(encoding="utf-8"))
+    for point in data["point"]:
+        assert 0 <= point["x"] <= 100
+        assert 0 <= point["y"] <= 100

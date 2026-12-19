@@ -16,6 +16,7 @@ import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -106,6 +107,9 @@ class ParsedPoint:
     number: int
     title: str
     text: str
+    #: Where the page puts its button: per cent of the picture's width and height.
+    x: Decimal
+    y: Decimal
 
 
 @dataclass(frozen=True)
@@ -176,6 +180,14 @@ class Collector:
             self.add(where, f"{key} must be a positive whole number")
             return 0
         return value
+
+    def percent(self, where: Path, data: dict[str, Any], key: str, name: str) -> Decimal:
+        """A number from 0 to 100 - a place on a picture, in per cent."""
+        value = data.get(key)
+        if not isinstance(value, int | float) or isinstance(value, bool) or not 0 <= value <= 100:
+            self.add(where, f"{name}: {key} must be a number from 0 to 100 (per cent)")
+            return Decimal(0)
+        return Decimal(str(value)).quantize(Decimal("0.01"))
 
     def string_list(self, where: Path, data: dict[str, Any], key: str) -> tuple[str, ...]:
         value = data.get(key, [])
@@ -442,11 +454,14 @@ def _parse_rule(path: Path, collector: Collector) -> ParsedRule | None:
         point = collector.whole_number(path, raw, "number")
         if point and point != position:
             collector.add(path, f"point {position} has number {point}; the legend counts 1, 2, 3")
+        name = f"point {point or position}"
         points.append(
             ParsedPoint(
                 number=point,
                 title=collector.text(path, raw, "title"),
                 text=collector.text(path, raw, "text"),
+                x=collector.percent(path, raw, "x", name),
+                y=collector.percent(path, raw, "y", name),
             )
         )
 

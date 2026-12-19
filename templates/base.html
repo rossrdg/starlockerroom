@@ -131,7 +131,22 @@
     .lightbox-shade { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.92); }
     .lightbox-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(512px, 100%); max-height: 100%; text-align: center; }
     .lightbox-body img { width: 100%; height: auto; max-height: 70vh; aspect-ratio: 1; object-fit: contain; }
-    img.rule { display: block; width: 100%; max-width: 480px; height: auto; margin: 8px auto; border-radius: 8px; }
+    .rule-figure { position: relative; max-width: 480px; margin: 8px auto; }
+    img.rule { display: block; width: 100%; height: auto; border-radius: 8px; }
+    /* A point of the rule: a round button on the picture, its bubble beside it. */
+    details.point { position: absolute; transform: translate(-50%, -50%); }
+    details.point[open] { z-index: 2; }
+    details.point summary { list-style: none; cursor: pointer; width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px;
+      background: #ffd84d; color: #13202b; border: 2px solid #13202b; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+    details.point summary::-webkit-details-marker { display: none; }
+    details.point[open] summary { background: #fff; }
+    details.point .bubble { position: absolute; top: 38px; left: 0; width: min(220px, 60vw); padding: 8px 10px;
+      background: #fff; color: #13202b; border-radius: 8px; font-size: 14px; line-height: 1.35;
+      box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+    details.point.left .bubble { left: auto; right: 0; }
+    details.point.up .bubble { top: auto; bottom: 38px; }
+    details.legend summary { cursor: pointer; }
     ol.legend { padding-left: 1.6em; }
     ol.legend li { margin-bottom: 6px; }
     .lightbox-body p { margin: 0; }
