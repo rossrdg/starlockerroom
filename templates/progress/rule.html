@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{{ rule.title }} · StarLockerRoom{% endblock %}
+
+{% block content %}
+  <p><a href="{% url 'progress:rules' %}">{% translate "Назад към правилата" %}</a></p>
+
+  {# The rule only: no sources, no question, no form, no XP (decisions.md, "Правило на седмицата"). #}
+  <section class="panel">
+    <p class="muted">{% blocktranslate with n=rule.number first=rule.first_day last=rule.last_day %}Правило {{ n }} · дни {{ first }}-{{ last }}{% endblocktranslate %}</p>
+    {% include "progress/_rule.html" with rule=rule %}
+  </section>
+{% endblock %}

@@ -9,7 +9,7 @@
 Геймифицирано web приложение (PWA; засега само BG, EN - отложено) за деца
 10–14 г.: дневен ритуал — сутрин история, вечер един въпрос и навици.
 Седмичните клипове отпаднаха (19 декември 2026); следобедът е „Днес
-тренирах“ (парче 8б) и правило на седмицата (8в, предстои; `docs/decisions.md`).
+тренирах“ (парче 8б) и правило на седмицата по IFAB (8в; `docs/decisions.md`).
 XP, нива, стрийк, карта на играча с шест показателя, съблекалня с герой,
 аватар и стикери (малките игри — отделно парче, след пилота). MVP = 30 дни
 съдържание, пилот в една академия.
@@ -60,10 +60,10 @@ XP, нива, стрийк, карта на играча с шест показ�
 ```
 config/      settings, clock, зареждане и валидация на game.toml
 apps/accounts   родител (User), деца, вход, съгласие, права и изтриване — независимо
-apps/content    дни, навици, дейности, каталогът на наградите — не зависи от нищо
+apps/content    дни, навици, дейности, правила, каталогът на наградите — не зависи от нищо
 apps/progress   /play/, XP, нива, стрийк, показатели, истории — зависи от content и accounts
 apps/locker     /play/locker/: герой, аватар, стикери  — зависи от progress
-data/        game.toml, rewards.toml, content/days, habits, training, legal, nicknames.toml
+data/        game.toml, rewards.toml, content/days, habits, training, rules, legal, nicknames.toml
 scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 ```
 
@@ -99,6 +99,7 @@ uv run --env-file .env python manage.py load_content --check   # дни, нав�
 uv run --env-file .env python scripts/art.py kit <id> --name "..." --level N hero-1=a.png hero-2=b.png
 uv run --env-file .env python scripts/art.py boots <id> obuvki.png --socks socks-blue.png   # разлика със сините чорапи
 uv run --env-file .env python scripts/art.py accessory <id> hero-1=a.png hero-2=b.png   # по слой за всеки герой
+uv run --env-file .env python scripts/art.py rule rule-N mokap.png   # картинката на правило, 800 px
 ```
 
 `pre-commit` проверява ruff, `.env`, файлове над 1 MB, а при промени в `data/`
@@ -123,8 +124,8 @@ uv run --env-file .env python scripts/art.py accessory <id> hero-1=a.png hero-2=
 ## Забранено
 
 - Да маркираш съдържание като проверено. `reviewed_by`, `reviewed_on` и
-  `reviewed_hash` се попълват само от `manage.py verify_content`, пуснат от
-  собственика. Ти не ги пишеш на ръка никъде.
+  `reviewed_hash` се попълват само от `manage.py verify_content` (`--day` или
+  `--rule`), пуснат от собственика. Ти не ги пишеш на ръка никъде.
 - Да маркираш картинка като проверена. `art_checked_by`, `art_checked_on` и
   `art_hash` в `data/rewards.toml` се попълват само от `manage.py check_art`,
   пуснат от собственика след `docs/art-checklist.md`. И двете команди са

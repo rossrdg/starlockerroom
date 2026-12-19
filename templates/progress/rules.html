@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Правила" %} · StarLockerRoom{% endblock %}
+
+{% block content %}
+  <p><a href="{% url 'progress:play' %}">{% translate "Към деня" %}</a></p>
+  <h1>{% translate "Правила" %}</h1>
+  <p class="muted">{% blocktranslate with n=shelf.opened total=shelf.total %}Отворени {{ n }} от {{ total }}. Всяка нова седмица отваря ново правило.{% endblocktranslate %}</p>
+
+  <section class="panel">
+    <ul class="plain">
+      {% for entry in shelf.entries %}
+        {% if entry.rule %}
+          <li>
+            <span class="muted">{% blocktranslate with n=entry.number %}Правило {{ n }}{% endblocktranslate %}</span>
+            · <a href="{% url 'progress:rules-rule' entry.number %}">{{ entry.rule.title }}</a>
+          </li>
+        {% else %}
+          {# Locked: the number only - the title would give away the week's questions. #}
+          <li class="muted">{% blocktranslate with n=entry.number %}Правило {{ n }}{% endblocktranslate %} · {% translate "заключено" %}</li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

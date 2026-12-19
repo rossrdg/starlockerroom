@@ -1,4 +1,4 @@
-"""The content of the game: days, their quizzes, the habits and the rewards.
+"""The content of the game: days, their quizzes, the habits, the rules and the rewards.
 
 Everything here is written by ``manage.py load_content`` from the TOML files in
 ``data/content/`` and is read-only everywhere else, the admin included. The
@@ -12,6 +12,10 @@ verified - which is the point.
 
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
+from django.conf import settings
 from django.db import models
 
 from apps.content.hashing import content_hash
@@ -155,6 +159,125 @@ class TrainingActivity(models.Model):
 
     def __str__(self) -> str:
         return self.text
+
+
+class Rule(Reviewable):
+    """The rule of the week (slice 8c): a text, a numbered picture and its legend.
+
+    The sign-off covers the text, the legend, the questions and the bytes of the
+    picture: a new picture is a new rule to check. No picture, no sign-off.
+    """
+
+    content_id = models.CharField(max_length=32, unique=True)
+    number = models.PositiveSmallIntegerField(unique=True)
+    first_day = models.PositiveSmallIntegerField()
+    last_day = models.PositiveSmallIntegerField()
+    title = models.CharField(max_length=200)
+    body = models.TextField()
+    sources = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["number"]
+        verbose_name = "правило на седмицата"
+        verbose_name_plural = "правила на седмицата"
+
+    def __str__(self) -> str:
+        return f"Правило {self.number}: {self.title}"
+
+    @property
+    def art(self) -> str:
+        """The picture's path under static/ - by convention, not in the file."""
+        return f"rules/{self.content_id}.webp"
+
+    @property
+    def image_path(self) -> Path:
+        return Path(settings.ART_DIR) / self.art
+
+    @property
+    def has_image(self) -> bool:
+        return self.image_path.is_file()
+
+    def image_hash(self) -> str:
+        if not self.has_image:
+            return ""
+        return hashlib.sha256(self.image_path.read_bytes()).hexdigest()
+
+    def reviewable_text(self) -> str:
+        parts = [
+            self.title,
+            self.body,
+            *(f"{p.number}:{p.title}:{p.text}" for p in self.points.all()),
+        ]
+        for question in self.questions.all():
+            parts += [
+                f"day {question.day}",
+                question.question,
+                question.feedback_correct,
+                question.feedback_wrong,
+                *(
+                    f"{o.option_id}:{o.text}:{'correct' if o.is_correct else ''}"
+                    for o in question.options.all()
+                ),
+            ]
+        parts.append(f"image:{self.image_hash() or 'none'}")
+        return "\n".join(parts)
+
+    @property
+    def is_verified(self) -> bool:
+        return self.has_image and super().is_verified
+
+
+class RulePoint(models.Model):
+    """One numbered point of the legend; the number is on the picture."""
+
+    rule = models.ForeignKey(Rule, on_delete=models.CASCADE, related_name="points")
+    number = models.PositiveSmallIntegerField()
+    title = models.CharField(max_length=200)
+    text = models.TextField()
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["rule", "number"], name="unique_point_per_rule"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.number}. {self.title}"
+
+
+class RuleQuestion(models.Model):
+    """The evening question of one day of content, about the rule of its week."""
+
+    rule = models.ForeignKey(Rule, on_delete=models.CASCADE, related_name="questions")
+    day = models.PositiveSmallIntegerField(unique=True)
+    question = models.TextField()
+    feedback_correct = models.TextField()
+    feedback_wrong = models.TextField()
+
+    class Meta:
+        ordering = ["day"]
+
+    def __str__(self) -> str:
+        return f"Ден {self.day}: {self.question}"
+
+
+class RuleOption(models.Model):
+    question = models.ForeignKey(RuleQuestion, on_delete=models.CASCADE, related_name="options")
+    option_id = models.CharField(max_length=4)
+    text = models.TextField()
+    position = models.PositiveSmallIntegerField()
+    is_correct = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["question", "option_id"], name="unique_option_per_rule_question"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.option_id}) {self.text}"
 
 
 # ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@
         hero-1=lenta1.png hero-2=lenta2.png
     uv run --env-file .env python scripts/art.py accessory accessory-gloves \\
         hero-1=gloves.png --all-heroes
+    uv run --env-file .env python scripts/art.py rule rule-1 igrishte.png
 
 The picture comes either on a flat magenta background (#FF00FF, no shadow -
 docs/art-checklist.md) or already transparent (a PNG with an alpha channel,
@@ -37,6 +38,11 @@ hero has a layer of its own (decisions.md, accessories). With --all-heroes the
 layer of the one hero given is written for every hero (gloves: bigger than the
 hand, they fit both). A picture that is not an edit of the hero (too much of
 the figure differs) or with nothing new on it is refused.
+
+``rule`` takes the picture of a rule of the week (slice 8c) as it is - only the
+numbers of the points on it, no magenta to remove - scales it to 800 px wide
+and writes static/rules/<id>.webp. Its check is not check_art: the rule is
+signed off whole, picture included, with ``manage.py verify_content --rule N``.
 
 ``kit`` with a new id and --name/--level also adds the kit and one [[figure]]
 per hero at the end of data/rewards.toml. With an id already in the catalogue
@@ -70,7 +76,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LAYER = check_images.LAYER_SIZE
 STICKER = check_images.STICKER_SIZE
 BUDGET = {"avatar": check_images.CATEGORIES["avatar"].max_bytes,
-          "stickers": check_images.CATEGORIES["stickers"].max_bytes}  # fmt: skip
+          "stickers": check_images.CATEGORIES["stickers"].max_bytes,
+          "rules": check_images.CATEGORIES["rules"].max_bytes}  # fmt: skip
+RULE_ID = re.compile(r"^rule-[1-9][0-9]*$")
 
 #: How far a figure may stand from the model of its hero, in pixels (decisions.md,
 #: slice 7). The top is looser: hair differs from figure to figure.
@@ -635,6 +643,25 @@ def do_single(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[
     return [f"static/{art}"]
 
 
+def do_rule(args: argparse.Namespace, run: Run, catalogue: Catalogue) -> list[str]:
+    """The picture of a rule of the week: 800 px wide, the height in proportion."""
+    if not RULE_ID.match(args.id):
+        raise ArtError(f"{args.id}: правилото е rule-<номер>, например rule-1.")
+    if not (run.root / "data" / "content" / "rules" / f"{args.id}.toml").is_file():
+        raise ArtError(f"Няма data/content/rules/{args.id}.toml - първо текстът на правилото.")
+    try:
+        image = Image.open(args.source)
+        image.load()
+    except (OSError, ValueError) as error:
+        raise ArtError(f"{args.source}: не е картинка ({error}).") from error
+    width = check_images.RULE_WIDTH
+    height = round(image.height * width / image.width)
+    image = image.convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
+    art = f"rules/{args.id}.webp"
+    run.write(art, encode(image, BUDGET["rules"]))
+    return [f"static/{art}"]
+
+
 def _pair(text: str) -> tuple[str, str]:
     hero, sep, source = text.partition("=")
     if not sep or not hero or not source:
@@ -698,6 +725,10 @@ def parser() -> argparse.ArgumentParser:
         help="слоят от единствената картинка - за всеки герой (ръкавиците)",
     )
     accessory.add_argument("--replace", action="store_true")
+    rule = commands.add_parser("rule", help="картинката на правило на седмицата")
+    rule.add_argument("id", help="rule-<номер>")
+    rule.add_argument("source")
+    rule.add_argument("--replace", action="store_true")
     return top
 
 
@@ -706,9 +737,12 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     run = Run(root, replace=args.replace)
     catalogue = read_catalogue(root)
     try:
-        handler = {"kit": do_kit, "boots": do_boots, "accessory": do_accessory}.get(
-            args.command, do_single
-        )
+        handler = {
+            "kit": do_kit,
+            "boots": do_boots,
+            "accessory": do_accessory,
+            "rule": do_rule,
+        }.get(args.command, do_single)
         done = handler(args, run, catalogue)
         problems = final_checks(root)
         if problems:
@@ -721,6 +755,13 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         return 1
     for line in done:
         print(f"Записано: {line}")
+    if args.command == "rule":
+        print(
+            "Погледни правилото при DEBUG=true и чак тогава пусни "
+            f"manage.py verify_content --rule {args.id.removeprefix('rule-')} - "
+            "той проверява текста заедно с картинката."
+        )
+        return 0
     print(
         "Погледни на телефона при DEBUG=true, мини docs/art-checklist.md и чак тогава "
         "пусни check_art за всяка картинка."

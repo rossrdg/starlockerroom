@@ -35,6 +35,7 @@ CATEGORIES = {
         Category("avatar", frozenset({".webp"}), 80 * KB, "WEBP"),
         Category("stickers", frozenset({".webp"}), 64 * KB, "WEBP"),
         Category("img", frozenset({".webp"}), 150 * KB, "WEBP"),
+        Category("rules", frozenset({".webp"}), 120 * KB, "WEBP"),
         Category("pwa", frozenset({".png"}), 50 * KB, "PNG"),
         Category("icons", frozenset({".svg"}), 4 * KB, None),
         Category("fonts", frozenset({".woff2"}), 120 * KB, None),
@@ -49,6 +50,9 @@ TOTAL_MAX_BYTES = 8 * KB * KB
 LAYER_SIZE = (768, 1024)
 STICKER_SIZE = (512, 512)
 BACKGROUNDS = "avatar/backgrounds/"
+# The picture of a rule of the week (slice 8c): this wide, any height - the
+# field is portrait, a later rule may be landscape.
+RULE_WIDTH = 800
 
 # Anything that is a picture or a font, wherever it sits. CSS and JS are not here:
 # they count towards the total, but have no folder rules.
@@ -158,6 +162,10 @@ def check_static(static: Path) -> list[str]:
                     )
                 if not alpha and not rel.startswith(BACKGROUNDS):
                     problems.append(f"{rel}: слой на аватара без прозрачност.")
+            if folder == "rules" and pixels is not None and pixels[0] != RULE_WIDTH:
+                problems.append(
+                    f"{rel}: картинката на правило е широка {pixels[0]} px, трябва {RULE_WIDTH}."
+                )
             if folder == "stickers" and pixels is not None and pixels != STICKER_SIZE:
                 problems.append(
                     f"{rel}: стикерът е {size_of(pixels)}, трябва {size_of(STICKER_SIZE)}."

@@ -19,6 +19,9 @@ from apps.content.models import (
     Hero,
     QuizOption,
     Reward,
+    Rule,
+    RulePoint,
+    RuleQuestion,
     TrainingActivity,
 )
 
@@ -60,6 +63,37 @@ class DayAdmin(ReadOnlyAdmin):
 @admin.register(Habit)
 class HabitAdmin(ReadOnlyAdmin):
     list_display = ("content_id", "title", "position")
+
+
+class RulePointInline(admin.TabularInline):
+    model = RulePoint
+    extra = 0
+    can_delete = False
+    readonly_fields = ("number", "title", "text")
+
+    def has_add_permission(self, request: Any, obj: Any = None) -> bool:
+        return False
+
+
+class RuleQuestionInline(admin.TabularInline):
+    model = RuleQuestion
+    extra = 0
+    can_delete = False
+    readonly_fields = ("day", "question")
+    fields = ("day", "question")
+
+    def has_add_permission(self, request: Any, obj: Any = None) -> bool:
+        return False
+
+
+@admin.register(Rule)
+class RuleAdmin(ReadOnlyAdmin):
+    list_display = ("number", "title", "first_day", "last_day", "verified")
+    inlines = [RulePointInline, RuleQuestionInline]
+
+    @admin.display(boolean=True, description="проверено")
+    def verified(self, obj: Rule) -> bool:
+        return obj.is_verified
 
 
 @admin.register(TrainingActivity)

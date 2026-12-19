@@ -21,6 +21,8 @@ Decisions behind the rules: docs/decisions.md, slice 5. In short:
 * "Днес тренирах" (slice 8b) is reported once per calendar date, like the
   habits. It gives the same XP for a rest day; a fixed pool of points is split
   evenly between the ticked skills and kept in exact parts.
+* The rule of the week (slice 8c) follows the day of content; the rules a child
+  may read again are those whose week has begun - computed, never stored.
 """
 
 from __future__ import annotations
@@ -236,6 +238,32 @@ def reached_day(history: Iterable[Record], state: Today) -> int:
         default=0,
     )
     return max(started, state.day_number or 0)
+
+
+# --- The rule of the week (slice 8c) ------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Week:
+    """The days of content a rule of the week covers."""
+
+    rule: int
+    first_day: int
+    last_day: int
+
+
+def rule_of_day(day_number: int | None, weeks: Iterable[Week]) -> int | None:
+    """The rule shown with a day of content; None without a day or without a rule."""
+    if day_number is None:
+        return None
+    return next(
+        (week.rule for week in weeks if week.first_day <= day_number <= week.last_day), None
+    )
+
+
+def reached_rules(reached: int, weeks: Iterable[Week]) -> set[int]:
+    """The rules whose week the child has reached: day 1 of it was on /play/ once."""
+    return {week.rule for week in weeks if week.first_day <= reached}
 
 
 # --- XP and the card -------------------------------------------------------------

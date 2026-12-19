@@ -21,6 +21,12 @@ from typing import Any
 
 REQUIRED_OPTION_COUNT = 4
 
+#: A rule of the week covers at most this many days of content (slice 8c).
+WEEK_DAYS = 7
+#: The days of a week, counted from its first, whose evening question is about
+#: the rule. A week shorter than that (the last one, 29-30) asks on its last day.
+RULE_QUESTION_DAYS = (3, 5, 7)
+
 #: Emoji and friends. Decision from the content step: none of these in content
 #: or in the interface - they look different on every phone and clutter the
 #: screen. Icons are SVG, drawn by us.
@@ -95,11 +101,43 @@ class ParsedActivity:
     position: int
 
 
+@dataclass(frozen=True)
+class ParsedPoint:
+    number: int
+    title: str
+    text: str
+
+
+@dataclass(frozen=True)
+class ParsedQuestion:
+    day: int
+    question: str
+    feedback_correct: str
+    feedback_wrong: str
+    options: tuple[ParsedOption, ...]
+
+
+@dataclass(frozen=True)
+class ParsedRule:
+    path: Path
+    content_id: str
+    number: int
+    first_day: int
+    last_day: int
+    title: str
+    body: str
+    points: tuple[ParsedPoint, ...]
+    questions: tuple[ParsedQuestion, ...]
+    sources: tuple[str, ...]
+    review: ParsedReview
+
+
 @dataclass
 class ParsedContent:
     days: list[ParsedDay] = field(default_factory=list)
     habits: list[ParsedHabit] = field(default_factory=list)
     activities: list[ParsedActivity] = field(default_factory=list)
+    rules: list[ParsedRule] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -196,37 +234,8 @@ def _parse_day(path: Path, collector: Collector) -> ParsedDay | None:
         collector.add(path, f"id must be {expected}, got {content_id}")
 
     raw_options = data.get("quiz", {}).get("options", [])
-    options: list[ParsedOption] = []
     correct = collector.text(path, data, "quiz.correct")
-    if not isinstance(raw_options, list) or len(raw_options) != REQUIRED_OPTION_COUNT:
-        collector.add(path, f"quiz needs exactly {REQUIRED_OPTION_COUNT} options")
-    else:
-        seen: set[str] = set()
-        for position, raw in enumerate(raw_options, start=1):
-            if not isinstance(raw, dict):
-                collector.add(path, f"option {position} must be a table")
-                continue
-            option_id = str(raw.get("id", "") or "").strip()
-            text = str(raw.get("text", "") or "").strip()
-            if not option_id:
-                collector.add(path, f"option {position} has no id")
-            if not text:
-                collector.add(path, f"option {option_id or position} has no text")
-            if EMOJI.search(text):
-                collector.add(path, f"option {option_id or position} contains an emoji")
-            if option_id in seen:
-                collector.add(path, f"option id {option_id} is used twice")
-            seen.add(option_id)
-            options.append(
-                ParsedOption(
-                    option_id=option_id,
-                    text=text,
-                    position=position,
-                    is_correct=option_id == correct,
-                )
-            )
-        if correct and correct not in seen:
-            collector.add(path, f"quiz.correct is {correct}, which is not one of the options")
+    options = _parse_options(path, raw_options, correct, "quiz", collector)
 
     # The key has to be there, even as an empty list. In TOML a key written
     # after a table header belongs to that table, so a `sources` line that has
@@ -255,10 +264,47 @@ def _parse_day(path: Path, collector: Collector) -> ParsedDay | None:
         quiz_question=collector.text(path, data, "quiz.question"),
         quiz_feedback_correct=collector.text(path, data, "quiz.feedback_correct"),
         quiz_feedback_wrong=collector.text(path, data, "quiz.feedback_wrong"),
-        options=tuple(options),
+        options=options,
         sources=sources,
         review=review,
     )
+
+
+def _parse_options(
+    path: Path, raw_options: Any, correct: str, where: str, collector: Collector
+) -> tuple[ParsedOption, ...]:
+    """Exactly four options with ids; ``correct`` names one of them."""
+    options: list[ParsedOption] = []
+    if not isinstance(raw_options, list) or len(raw_options) != REQUIRED_OPTION_COUNT:
+        collector.add(path, f"{where} needs exactly {REQUIRED_OPTION_COUNT} options")
+        return ()
+    seen: set[str] = set()
+    for position, raw in enumerate(raw_options, start=1):
+        if not isinstance(raw, dict):
+            collector.add(path, f"option {position} must be a table")
+            continue
+        option_id = str(raw.get("id", "") or "").strip()
+        text = str(raw.get("text", "") or "").strip()
+        if not option_id:
+            collector.add(path, f"option {position} has no id")
+        if not text:
+            collector.add(path, f"option {option_id or position} has no text")
+        if EMOJI.search(text):
+            collector.add(path, f"option {option_id or position} contains an emoji")
+        if option_id in seen:
+            collector.add(path, f"option id {option_id} is used twice")
+        seen.add(option_id)
+        options.append(
+            ParsedOption(
+                option_id=option_id,
+                text=text,
+                position=position,
+                is_correct=option_id == correct,
+            )
+        )
+    if correct and correct not in seen:
+        collector.add(path, f"{where}.correct is {correct}, which is not one of the options")
+    return tuple(options)
 
 
 # ---------------------------------------------------------------------------
@@ -363,15 +409,133 @@ def _parse_activities(
 
 
 # ---------------------------------------------------------------------------
+# The rule of the week (slice 8c)
+# ---------------------------------------------------------------------------
+
+
+def _parse_rule(path: Path, collector: Collector) -> ParsedRule | None:
+    data = _load_toml(path, collector)
+    if data is None:
+        return None
+
+    content_id = collector.text(path, data, "id")
+    number = collector.whole_number(path, data, "number")
+    expected = f"rule-{number}"
+    if number and path.stem != expected:
+        collector.add(path, f"file name does not match rule {number} (expected {expected}.toml)")
+    if number and content_id and content_id != expected:
+        collector.add(path, f"id must be {expected}, got {content_id}")
+    first_day = collector.whole_number(path, data, "first_day")
+    last_day = collector.whole_number(path, data, "last_day")
+    if first_day and last_day and not 0 <= last_day - first_day < WEEK_DAYS:
+        collector.add(path, f"a rule covers 1 to {WEEK_DAYS} days: {first_day}-{last_day}")
+
+    raw_points = data.get("point", [])
+    points: list[ParsedPoint] = []
+    if not isinstance(raw_points, list) or not raw_points:
+        collector.add(path, "at least one [[point]] of the legend is required")
+        raw_points = []
+    for position, raw in enumerate(raw_points, start=1):
+        if not isinstance(raw, dict):
+            collector.add(path, f"point {position} must be a table")
+            continue
+        point = collector.whole_number(path, raw, "number")
+        if point and point != position:
+            collector.add(path, f"point {position} has number {point}; the legend counts 1, 2, 3")
+        points.append(
+            ParsedPoint(
+                number=point,
+                title=collector.text(path, raw, "title"),
+                text=collector.text(path, raw, "text"),
+            )
+        )
+
+    raw_questions = data.get("question", [])
+    questions: list[ParsedQuestion] = []
+    if not isinstance(raw_questions, list):
+        collector.add(path, "question must be a list of [[question]]")
+        raw_questions = []
+    for raw in raw_questions:
+        if not isinstance(raw, dict):
+            collector.add(path, "a [[question]] must be a table")
+            continue
+        day = collector.whole_number(path, raw, "day")
+        where = f"question of day {day}"
+        questions.append(
+            ParsedQuestion(
+                day=day,
+                question=collector.text(path, raw, "question"),
+                feedback_correct=collector.text(path, raw, "feedback_correct"),
+                feedback_wrong=collector.text(path, raw, "feedback_wrong"),
+                options=_parse_options(
+                    path, raw.get("options"), collector.text(path, raw, "correct"), where, collector
+                ),
+            )
+        )
+    if first_day and last_day:
+        expected_days = sorted(rule_question_days(first_day, last_day))
+        asked = sorted(question.day for question in questions)
+        if asked != expected_days:
+            listed = ", ".join(map(str, expected_days))
+            collector.add(path, f"the questions must be for days {listed} (got {asked})")
+
+    if "sources" not in data:
+        collector.add(path, "missing sources")
+    sources = collector.string_list(path, data, "sources")
+    if not sources:
+        collector.add(path, "a rule needs at least one source (IFAB)")
+
+    return ParsedRule(
+        path=path,
+        content_id=content_id,
+        number=number,
+        first_day=first_day,
+        last_day=last_day,
+        title=collector.text(path, data, "rule.title"),
+        body=collector.text(path, data, "rule.body"),
+        points=tuple(points),
+        questions=tuple(questions),
+        sources=sources,
+        review=collector.review(path, data),
+    )
+
+
+def rule_question_days(first_day: int, last_day: int) -> set[int]:
+    """The days of a week whose evening question is about its rule."""
+    days = {first_day + offset - 1 for offset in RULE_QUESTION_DAYS}
+    inside = {day for day in days if day <= last_day}
+    return inside or {last_day}
+
+
+def _check_rules(rules: list[ParsedRule], season_days: int | None, collector: Collector) -> None:
+    """In order from day 1, one after another, within the season. None is fine."""
+    expected_first = 1
+    for position, rule in enumerate(sorted(rules, key=lambda r: r.number), start=1):
+        if rule.number != position:
+            collector.add(rule.path, f"rule {rule.number} comes where rule {position} should")
+        if rule.first_day != expected_first:
+            collector.add(
+                rule.path,
+                f"rule {rule.number} must start on day {expected_first}, not {rule.first_day}",
+            )
+        if season_days is not None and rule.last_day > season_days:
+            collector.add(rule.path, f"rule {rule.number} ends after day {season_days}")
+        expected_first = rule.last_day + 1
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
 
-def read_content(content_dir: Path, skills: Sequence[str]) -> ParsedContent:
+def read_content(
+    content_dir: Path, skills: Sequence[str], season_days: int | None = None
+) -> ParsedContent:
     """Read and validate everything under ``content_dir``.
 
     ``skills`` are the stats the afternoon may feed (``training.skills`` in
     game.toml); every activity names one of them, and each has an activity.
+    ``season_days`` bounds the rules of the week (``season.days``; None: no bound).
 
     Raises :class:`ContentError` with every problem found, so that nothing is
     half-loaded and the editor sees the full list at once.
@@ -399,6 +563,13 @@ def read_content(content_dir: Path, skills: Sequence[str]) -> ParsedContent:
         parsed.habits = _parse_habits(habits_path, collector)
     if training_path.is_file():
         parsed.activities = _parse_activities(training_path, skills, collector)
+
+    rules_dir = content_dir / "rules"
+    for path in sorted(rules_dir.glob("*.toml")) if rules_dir.is_dir() else []:
+        rule = _parse_rule(path, collector)
+        if rule is not None:
+            parsed.rules.append(rule)
+    _check_rules(parsed.rules, season_days, collector)
 
     _check_across_files(parsed, collector)
 

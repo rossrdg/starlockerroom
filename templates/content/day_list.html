@@ -27,4 +27,21 @@
       <li class="muted">Няма заредени дни. Пусни: manage.py load_content</li>
     {% endfor %}
   </ul>
+
+  <h2>Правила на седмицата</h2>
+  <ul class="plain">
+    {% for rule in rules %}
+      <li>
+        <a href="{% url 'content:rule-detail' rule.number %}">Правило {{ rule.number }}: {{ rule.title }}</a>
+        (дни {{ rule.first_day }}-{{ rule.last_day }})
+        {% if rule.is_verified %}
+          <span class="badge ok">проверено</span>
+        {% else %}
+          <span class="badge warn">непроверено</span>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="muted">Няма правила за показване.</li>
+    {% endfor %}
+  </ul>
 {% endblock %}

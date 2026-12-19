@@ -39,9 +39,15 @@
       <a href="{% url 'progress:stories' %}">{% translate "Истории" %}</a>
       · {% blocktranslate with n=stories.opened total=stories.total %}{{ n }} от {{ total }}{% endblocktranslate %}
     </p>
+    {% if rules.total %}
+      <p>
+        <a href="{% url 'progress:rules' %}">{% translate "Правила" %}</a>
+        · {% blocktranslate with n=rules.opened total=rules.total %}{{ n }} от {{ total }}{% endblocktranslate %}
+      </p>
+    {% endif %}
   </div>
 
-  {% with today=progress.today day=progress.day %}
+  {% with today=progress.today day=progress.day question=progress.question %}
     {% if today.screen == "season_over" %}
       <div class="panel">
         <h2>{% blocktranslate with n=progress.season %}Сезон {{ n }} завърши{% endblocktranslate %}</h2>
@@ -80,20 +86,28 @@
         {% endif %}
       </section>
 
+      {% if progress.rule %}
+        <section class="panel">
+          <p class="muted">{% translate "Следобед · Правило на седмицата" %}</p>
+          {% include "progress/_rule.html" with rule=progress.rule %}
+        </section>
+      {% endif %}
+
       {% include "progress/_training.html" with form=training_form training_done=today.training_done %}
 
       {% if today.started %}
         <section class="panel">
           <p class="muted">{% translate "Вечер · Въпрос" %}</p>
-          <h2>{{ day.quiz_question }}</h2>
+          {% if question.rule %}<p class="muted">{% blocktranslate with title=question.rule.title %}За правилото на седмицата: {{ title }}{% endblocktranslate %}</p>{% endif %}
+          <h2>{{ question.question }}</h2>
           {% if today.quiz_done %}
             {% if today.quiz_correct %}
               <p class="badge ok">{% translate "Вярно" %}</p>
-              <p>{{ day.quiz_feedback_correct }}</p>
+              <p>{{ question.feedback_correct }}</p>
             {% else %}
               <p class="badge warn">{% translate "Не точно" %}</p>
-              <p>{{ day.quiz_feedback_wrong }}</p>
-              {% for option in day.options.all %}{% if option.is_correct %}
+              <p>{{ question.feedback_wrong }}</p>
+              {% for option in question.options %}{% if option.is_correct %}
                 <p>{% blocktranslate with text=option.text %}Верният отговор: {{ text }}{% endblocktranslate %}</p>
               {% endif %}{% endfor %}
             {% endif %}
@@ -101,7 +115,7 @@
             <form method="post" action="{% url 'progress:quiz' %}">
               {% csrf_token %}
               <input type="hidden" name="day" value="{{ day.number }}">
-              {% for option in day.options.all %}
+              {% for option in question.options %}
                 <p class="check">
                   <input type="radio" name="option" value="{{ option.option_id }}" id="option-{{ option.option_id }}" required>
                   <label for="option-{{ option.option_id }}">{{ option.text }}</label>

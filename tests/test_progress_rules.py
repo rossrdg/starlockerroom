@@ -477,3 +477,29 @@ def test_training_today_is_seen_on_every_screen(history, on, screen) -> None:
 def test_the_afternoon_does_not_keep_the_streak() -> None:
     history = [read(1, D1), *trained(day(2)), *trained(day(3)), *trained(day(4))]
     assert rules.streak(history, day(4), ALL, SEASON, 1) == 0
+
+
+# --- The rule of the week (slice 8c, behaviour 76) ---------------------------------
+
+WEEKS = [rules.Week(1, 1, 7), rules.Week(2, 8, 14), rules.Week(5, 29, 30)]
+
+
+@pytest.mark.parametrize(
+    ("day_number", "rule"),
+    [(1, 1), (7, 1), (8, 2), (14, 2), (15, None), (29, 5), (30, 5), (None, None)],
+)
+def test_the_rule_follows_the_day_of_content(day_number, rule) -> None:
+    assert rules.rule_of_day(day_number, WEEKS) == rule
+
+
+def test_no_rules_no_rule() -> None:
+    assert rules.rule_of_day(3, []) is None
+    assert rules.reached_rules(30, []) == set()
+
+
+@pytest.mark.parametrize(
+    ("reached", "opened"),
+    [(0, set()), (1, {1}), (7, {1}), (8, {1, 2}), (28, {1, 2}), (29, {1, 2, 5})],
+)
+def test_the_rules_reached_are_those_whose_week_began(reached, opened) -> None:
+    assert rules.reached_rules(reached, WEEKS) == opened

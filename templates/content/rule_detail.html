@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Правило {{ rule.number }} - StarLockerRoom{% endblock %}
+
+{% block content %}
+  <p class="muted"><a href="{% url 'content:day-list' %}">Всички дни</a></p>
+
+  <p class="muted">Правило {{ rule.number }} | дни {{ rule.first_day }}-{{ rule.last_day }} |
+    {% if rule.is_verified %}
+      <span class="badge ok">проверено от {{ rule.reviewed_by }} на {{ rule.reviewed_on }}</span>
+    {% else %}
+      <span class="badge warn">непроверено</span>
+    {% endif %}
+    {% if not rule.has_image %}<span class="badge warn">няма картинка - не може да се провери</span>{% endif %}
+  </p>
+
+  <div class="panel">
+    {% include "progress/_rule.html" with rule=rule %}
+  </div>
+
+  <h2>Вечерните въпроси</h2>
+  {% for question in rule.questions.all %}
+    <div class="panel">
+      <p class="muted">Ден {{ question.day }}</p>
+      <p><strong>{{ question.question }}</strong></p>
+      <ol class="options">
+        {% for option in question.options.all %}
+          <li>{{ option.text }}{% if option.is_correct %} <span class="badge ok">верен</span>{% endif %}</li>
+        {% endfor %}
+      </ol>
+      <p class="muted">При верен отговор: {{ question.feedback_correct }}</p>
+      <p class="muted">При грешен отговор: {{ question.feedback_wrong }}</p>
+    </div>
+  {% endfor %}
+
+  <h2>Източници</h2>
+  <div class="panel">
+    <ul class="plain">
+      {% for source in rule.sources %}<li><a href="{{ source }}">{{ source }}</a></li>{% endfor %}
+    </ul>
+  </div>
+{% endblock %}

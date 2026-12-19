@@ -62,6 +62,7 @@ def play(request: HttpRequest) -> HttpResponse:
             "habits_form": HabitsForm(habits=_habits()),
             "training_form": TrainingForm(activities=_activities()),
             "stories": services.stories(request.child, now),
+            "rules": services.rules_shelf(request.child, now),
             "extensions": [
                 {
                     "template": extension.play_template,
@@ -194,3 +195,24 @@ def stories_day(request: HttpRequest, number: int) -> HttpResponse:
     if day is None:
         raise Http404
     return render(request, "progress/story.html", {"day": day})
+
+
+@require_safe
+@never_cache
+@child_required
+def rules(request: HttpRequest) -> HttpResponse:
+    """The rules of the weeks begun, to read again (slice 8c). Reading gives nothing."""
+    return render(
+        request, "progress/rules.html", {"shelf": services.rules_shelf(request.child, clock.now())}
+    )
+
+
+@require_safe
+@never_cache
+@child_required
+def rules_rule(request: HttpRequest, number: int) -> HttpResponse:
+    """One rule again. A rule ahead of the child is 404, like one that does not exist."""
+    rule = services.rule_page(request.child, clock.now(), number)
+    if rule is None:
+        raise Http404
+    return render(request, "progress/rule.html", {"rule": rule})

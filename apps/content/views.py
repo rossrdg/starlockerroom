@@ -18,7 +18,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_safe
 
 from apps.content.models import Habit
-from apps.content.services import days_for_child
+from apps.content.services import days_for_child, rules_for_child
 
 
 @staff_member_required
@@ -28,7 +28,11 @@ def day_list(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "content/day_list.html",
-        {"days": days, "serving_unverified": settings.SERVE_UNVERIFIED_CONTENT},
+        {
+            "days": days,
+            "rules": rules_for_child(),
+            "serving_unverified": settings.SERVE_UNVERIFIED_CONTENT,
+        },
     )
 
 
@@ -43,3 +47,13 @@ def day_detail(request: HttpRequest, number: int) -> HttpResponse:
         "content/day_detail.html",
         {"day": day, "habits": Habit.objects.all()},
     )
+
+
+@staff_member_required
+@require_safe
+def rule_detail(request: HttpRequest, number: int) -> HttpResponse:
+    """One rule of the week as the child sees it, with the answers and the sign-off state."""
+    rule = next((candidate for candidate in rules_for_child() if candidate.number == number), None)
+    if rule is None:
+        raise Http404("Няма такова правило или още не е проверено.")
+    return render(request, "content/rule_detail.html", {"rule": rule})
