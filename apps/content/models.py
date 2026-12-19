@@ -1,4 +1,4 @@
-"""The content of the game: days, their quizzes, the weekly clips and the habits.
+"""The content of the game: days, their quizzes, the habits and the rewards.
 
 Everything here is written by ``manage.py load_content`` from the TOML files in
 ``data/content/`` and is read-only everywhere else, the admin included. The
@@ -120,43 +120,6 @@ class QuizOption(models.Model):
         return f"{self.option_id}) {self.text}"
 
 
-class Clip(Reviewable):
-    """One weekly exercise clip. The video file itself lives outside the repo."""
-
-    SKILLS = {
-        "dribble": "Дрибъл",
-        "shooting": "Стрелба",
-        "passing": "Пас",
-        "speed": "Бързина",
-    }
-
-    content_id = models.CharField(max_length=32, unique=True)
-    skill = models.CharField(max_length=20, choices=SKILLS)
-    title = models.CharField(max_length=200)
-    filename = models.CharField(max_length=200)
-    duration_seconds = models.PositiveSmallIntegerField()
-    coach_tip = models.TextField()
-    first_day = models.PositiveSmallIntegerField()
-    last_day = models.PositiveSmallIntegerField()
-    sources = models.JSONField(default=list, blank=True)
-
-    class Meta:
-        ordering = ["first_day"]
-        verbose_name = "клип"
-        verbose_name_plural = "клипове"
-
-    def __str__(self) -> str:
-        return (
-            f"{self.content_id} ({self.get_skill_display()}, дни {self.first_day}-{self.last_day})"
-        )
-
-    def reviewable_text(self) -> str:
-        return "\n".join([self.title, self.coach_tip])
-
-    def covers(self, day_number: int) -> bool:
-        return self.first_day <= day_number <= self.last_day
-
-
 class Habit(models.Model):
     content_id = models.CharField(max_length=32, unique=True)
     title = models.CharField(max_length=100)
@@ -250,7 +213,6 @@ class Reward(ArtCheckable):
         "streak": "Най-добър стрийк",
         "quiz_correct": "Верни отговори",
         "habits": "Дни с отчетени навици",
-        "clips": "Гледани клипове",
         "level": "Ниво",
     }
 

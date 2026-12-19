@@ -12,7 +12,6 @@ The counts, one per kind of condition:
   breaks; counted by apps.progress.rules, the one reading of a missed day;
 * ``quiz_correct`` - right answers; wrong ones count for nothing;
 * ``habits`` - days with the habits reported;
-* ``clips`` - clips watched;
 * ``level`` - from the whole XP, streak bonuses included. Bonuses count for
   nothing else.
 
@@ -35,7 +34,6 @@ class Condition(StrEnum):
     STREAK = "streak"
     QUIZ_CORRECT = "quiz_correct"
     HABITS = "habits"
-    CLIPS = "clips"
     LEVEL = "level"
 
 
@@ -53,7 +51,6 @@ class Tally:
     streak: int = 0
     quiz_correct: int = 0
     habits: int = 0
-    clips: int = 0
     level: int = 1
 
     def value(self, condition: Condition) -> int:
@@ -75,7 +72,6 @@ def tally(
         streak=progress.best_streak(history, on, available_from, season_days, missed_allowed),
         quiz_correct=sum(1 for r in history if r.kind is Kind.QUIZ and r.correct),
         habits=sum(1 for r in history if r.kind is Kind.HABITS),
-        clips=sum(1 for r in history if r.kind is Kind.CLIP),
         level=progress.level(progress.total_xp(history), thresholds).number,
     )
 

@@ -14,42 +14,19 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.content.loading import ContentError, ParsedContent, read_content
-from apps.content.models import Clip, Day, DefaultLayer, Figure, Habit, Hero, QuizOption, Reward
+from apps.content.models import Day, DefaultLayer, Figure, Habit, Hero, QuizOption, Reward
 from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, warnings_for
 
 
 @dataclass
 class LoadReport:
     days: int = 0
-    clips: int = 0
     habits: int = 0
-    missing_videos: list[str] = None  # type: ignore[assignment]
     heroes: int = 0
     items: int = 0
     stickers: int = 0
     figures: int = 0
     rewards: RewardWarnings = field(default_factory=RewardWarnings)
-
-    def __post_init__(self) -> None:
-        if self.missing_videos is None:
-            self.missing_videos = []
-
-
-def video_path(clip: Clip | str) -> Path:
-    filename = clip if isinstance(clip, str) else clip.filename
-    return Path(settings.CONTENT_VIDEO_DIR) / filename
-
-
-def video_is_available(clip: Clip) -> bool:
-    """Whether the actual video file is on disk right now.
-
-    Deliberately checked at request time: the owner drops files into the folder
-    without restarting anything.
-    """
-    try:
-        return video_path(clip).is_file()
-    except OSError:
-        return False
 
 
 def _check_immutable_ids(parsed: ParsedContent) -> None:
@@ -83,11 +60,6 @@ def _read_all(
     if problems:
         raise ContentError(problems)
     return parsed, catalogue
-
-
-def _reward_warnings(parsed: ParsedContent, catalogue: ParsedRewards) -> RewardWarnings:
-    any_video = any(video_path(clip.filename).is_file() for clip in parsed.clips)
-    return warnings_for(catalogue, any_video)
 
 
 def _art_fields(picture) -> dict:
@@ -197,31 +169,6 @@ def load_content(content_dir: Path | None = None, rewards_path: Path | None = No
 
     Day.objects.exclude(number__in=seen_days).delete()
 
-    seen_clips: list[str] = []
-    for clip in parsed.clips:
-        Clip.objects.update_or_create(
-            content_id=clip.content_id,
-            defaults={
-                "skill": clip.skill,
-                "title": clip.title,
-                "filename": clip.filename,
-                "duration_seconds": clip.duration_seconds,
-                "coach_tip": clip.coach_tip,
-                "first_day": clip.first_day,
-                "last_day": clip.last_day,
-                "sources": list(clip.sources),
-                "reviewed_by": clip.review.reviewed_by,
-                "reviewed_on": clip.review.reviewed_on,
-                "reviewed_hash": clip.review.reviewed_hash,
-            },
-        )
-        seen_clips.append(clip.content_id)
-        if not video_path(clip.filename).is_file():
-            report.missing_videos.append(clip.filename)
-        report.clips += 1
-
-    Clip.objects.exclude(content_id__in=seen_clips).delete()
-
     seen_habits: list[str] = []
     for habit in parsed.habits:
         Habit.objects.update_or_create(
@@ -238,7 +185,7 @@ def load_content(content_dir: Path | None = None, rewards_path: Path | None = No
     Habit.objects.exclude(content_id__in=seen_habits).delete()
 
     _load_rewards(catalogue, report)
-    report.rewards = _reward_warnings(parsed, catalogue)
+    report.rewards = warnings_for(catalogue)
     return report
 
 
@@ -247,22 +194,14 @@ def check_content(content_dir: Path | None = None, rewards_path: Path | None = N
     parsed, catalogue = _read_all(content_dir, rewards_path)
     report = LoadReport(
         days=len(parsed.days),
-        clips=len(parsed.clips),
         habits=len(parsed.habits),
         heroes=len(catalogue.heroes),
         items=len(catalogue.items),
         stickers=len(catalogue.stickers),
         figures=len(catalogue.figures),
     )
-    report.missing_videos = [
-        clip.filename for clip in parsed.clips if not video_path(clip.filename).is_file()
-    ]
-    report.rewards = _reward_warnings(parsed, catalogue)
+    report.rewards = warnings_for(catalogue)
     return report
-
-
-def clip_for_day(day: Day) -> Clip | None:
-    return Clip.objects.filter(first_day__lte=day.number, last_day__gte=day.number).first()
 
 
 def days_for_child() -> list[Day]:

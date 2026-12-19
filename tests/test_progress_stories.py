@@ -9,7 +9,6 @@ test_progress_cycle.py.
 from __future__ import annotations
 
 import datetime as dt
-from pathlib import Path
 
 import pytest
 from django.test import Client
@@ -27,10 +26,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def content(settings, tmp_path: Path) -> None:
-    folder = tmp_path / "clips"
-    folder.mkdir()
-    settings.CONTENT_VIDEO_DIR = folder
+def content(settings) -> None:
     settings.SERVE_UNVERIFIED_CONTENT = True
     load_content()
 

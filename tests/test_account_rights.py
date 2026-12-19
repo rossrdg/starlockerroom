@@ -103,10 +103,7 @@ def updates_of(queries, table: str) -> list[str]:
 
 
 @pytest.fixture
-def content(settings, tmp_path) -> None:
-    folder = tmp_path / "clips"
-    folder.mkdir()
-    settings.CONTENT_VIDEO_DIR = folder
+def content(settings) -> None:
     settings.SERVE_UNVERIFIED_CONTENT = True
     load_content()
 
@@ -678,7 +675,9 @@ def test_the_dashboard_shows_how_each_child_is_doing(client, parent, played, con
     assert "Ден 1 от 30" in page
     assert "още не е влизало" in page
     assert "Дисциплина" in page
-    assert "Отключва се с клиповете" in page  # no video anywhere
+    # Slice 8a, behaviour 53: six numbers, nothing locked.
+    assert "Отключва се" not in page
+    assert page.count("<strong>40</strong>") >= 4  # the four skills, fed by nothing yet
 
 
 @pytest.mark.parametrize(("days_ago", "words"), [(0, "днес"), (1, "вчера"), (5, "29.11.2026")])

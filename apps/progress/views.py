@@ -11,14 +11,13 @@ from collections.abc import Callable
 from functools import wraps
 
 from django.contrib import messages
-from django.http import FileResponse, Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 
 from apps.content.models import Habit
-from apps.content.services import video_path
 from apps.progress import extensions, services
 from apps.progress.forms import DayForm, HabitsForm, QuizForm
 from apps.progress.labels import STAT_LABELS
@@ -55,11 +54,7 @@ def play(request: HttpRequest) -> HttpResponse:
             "child": request.child,
             "progress": progress,
             "card": card,
-            "day_done": (
-                progress.today.started
-                and progress.today.quiz_done
-                and (progress.today.clip_done or progress.clip is None)
-            ),
+            "day_done": progress.today.started and progress.today.quiz_done,
             "habits_form": HabitsForm(habits=_habits()),
             "stories": services.stories(request.child, now),
             "extensions": [
@@ -77,7 +72,6 @@ _REFUSALS = {
     Refusal.NOT_PLAYING: lambda: _("Днес няма нов ден."),
     Refusal.DAY_OVER: lambda: _("Този ден свърши. Ето днешния."),
     Refusal.STORY_FIRST: lambda: _("Първо прочети историята."),
-    Refusal.NO_VIDEO: lambda: _("Клипът още го няма."),
     Refusal.DONE: lambda: _("Това вече е отбелязано."),
 }
 
@@ -120,12 +114,6 @@ def story(request: HttpRequest) -> HttpResponse:
 
 @require_POST
 @child_required
-def clip(request: HttpRequest) -> HttpResponse:
-    return _day_action(request, Kind.CLIP)
-
-
-@require_POST
-@child_required
 def quiz(request: HttpRequest) -> HttpResponse:
     form = QuizForm(request.POST)
     if not form.is_valid():
@@ -152,19 +140,6 @@ def habits(request: HttpRequest) -> HttpResponse:
         return redirect("progress:play")
     # The answers end here: they give the same XP and are stored nowhere.
     return _tell(request, services.act(request.child, Kind.HABITS, clock.now()))
-
-
-@require_safe
-@child_required
-def video(request: HttpRequest) -> HttpResponse:
-    """Today's clip, to the signed-in child only. No file name ever comes from the URL."""
-    state = services.today_for(request.child, clock.now())
-    clip = services.playable_clip(state.day_number)
-    if clip is None:
-        raise Http404
-    response = FileResponse(video_path(clip).open("rb"), content_type="video/mp4")
-    response["Cache-Control"] = "private, max-age=3600"
-    return response
 
 
 @require_safe

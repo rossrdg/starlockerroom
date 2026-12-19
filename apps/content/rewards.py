@@ -67,7 +67,7 @@ FIGURE_SLOTS = {"kit": FIGURE_FOLDER, "accessory": ACCESSORY_FOLDER}
 
 #: Conditions bounded by the length of the season: none can be more than one
 #: a day. Habits are once per calendar day, and those go on while a child waits.
-SEASON_BOUND = ("days", "streak", "quiz_correct", "clips")
+SEASON_BOUND = ("days", "streak", "quiz_correct")
 
 
 @dataclass(frozen=True)
@@ -395,21 +395,16 @@ def _defaults(
 
 @dataclass
 class RewardWarnings:
-    """What --check reports without failing: CI has no pictures and no videos."""
+    """What --check reports without failing: CI has no pictures."""
 
-    clips_without_videos: list[str] = field(default_factory=list)
     missing_art: list[str] = field(default_factory=list)
     unchecked_art: list[str] = field(default_factory=list)
 
 
-def warnings_for(parsed: ParsedRewards, any_video: bool) -> RewardWarnings:
+def warnings_for(parsed: ParsedRewards) -> RewardWarnings:
     from apps.content import art
 
     found = RewardWarnings()
-    if not any_video:
-        found.clips_without_videos = [
-            reward.content_id for reward in parsed.rewards if reward.unlock_kind == "clips"
-        ]
     for content_id, picture in parsed.all_art():
         digest = art.file_hash(picture.art)
         if digest is None:

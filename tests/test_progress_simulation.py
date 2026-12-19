@@ -37,14 +37,12 @@ CHILDREN = 200
 class Profile:
     plays: float  # chance to open the app on a calendar day
     right: float  # chance of a right answer
-    clips: bool  # the videos exist
     habits: float  # chance to report habits on a day of play
 
 
-PERFECT_WITH_CLIPS = Profile(1.0, 1.0, True, 1.0)
-PERFECT_NO_CLIPS = Profile(1.0, 1.0, False, 1.0)
-TYPICAL = Profile(5 / 7, 0.75, False, 0.8)
-WEAK = Profile(3 / 7, 0.6, False, 0.5)
+PERFECT = Profile(1.0, 1.0, 1.0)
+TYPICAL = Profile(5 / 7, 0.75, 0.8)
+WEAK = Profile(3 / 7, 0.6, 0.5)
 
 
 @dataclass
@@ -73,7 +71,7 @@ def play_season(profile: Profile, seed: int, game: dict) -> Season:
     on = START
 
     def add(kind: Kind, number: int | None, correct: bool = True) -> None:
-        stat = rules.action_stat(kind, correct, "dribble" if kind is Kind.CLIP else None)
+        stat = rules.action_stat(kind, correct)
         xp = rules.action_xp(
             kind, game["xp"]["action"], game["xp"]["quiz_wrong_answer_divisor"], correct
         )
@@ -95,8 +93,6 @@ def play_season(profile: Profile, seed: int, game: dict) -> Season:
             bonus = rules.streak_bonus(count, game["xp"]["streak_bonus"])
             if bonus:
                 history.append(Record(Kind.STREAK_BONUS, on, xp=bonus))
-            if profile.clips:
-                add(Kind.CLIP, number)
             add(Kind.QUIZ, number, correct=chance.random() < profile.right)
             if chance.random() < profile.habits:
                 add(Kind.HABITS, None)
@@ -141,11 +137,12 @@ def test_the_first_session_reaches_level_2() -> None:
     assert rules.level(xp["story"] + xp["quiz"], thresholds).number >= 2
 
 
-def test_a_perfect_child_with_clips_does_not_reach_level_10_before_day_18() -> None:
-    days = [season.reached[10] for season in seasons(PERFECT_WITH_CLIPS)]
+def test_a_perfect_child_does_not_reach_level_10_before_day_18() -> None:
+    days = [season.reached[10] for season in seasons(PERFECT)]
     assert min(days) >= 18
-    # ...and still has levels to go after it: the curve does not stop at 10.
-    assert all(season.level > 10 for season in seasons(PERFECT_WITH_CLIPS))
+    # Slice 8a, behaviour 58: without the clips the season ends exactly at 10.
+    # Slice 8b brings back "still levels to go after 10" with the afternoon's XP.
+    assert {season.level for season in seasons(PERFECT)} == {10}
 
 
 def test_a_typical_child_reaches_level_10_around_the_end_of_the_season() -> None:
@@ -165,7 +162,7 @@ def test_a_weak_child_still_sees_levels_go_up() -> None:
 
 def test_no_season_breaks_the_bounds_of_the_card() -> None:
     maximum = settings.GAME["stats"]["max_value"]
-    for profile in (PERFECT_WITH_CLIPS, PERFECT_NO_CLIPS, TYPICAL, WEAK):
+    for profile in (PERFECT, TYPICAL, WEAK):
         for season in seasons(profile):
             assert season.xp > 0
             assert all(40 <= value <= maximum for value in season.stats.values())
@@ -179,9 +176,8 @@ def test_the_simulation_is_deterministic() -> None:
 
 
 @pytest.mark.django_db
-def test_a_whole_season_through_the_pages(settings, tmp_path, child_and_code, clock) -> None:
+def test_a_whole_season_through_the_pages(settings, child_and_code, clock) -> None:
     settings.SERVE_UNVERIFIED_CONTENT = True
-    settings.CONTENT_VIDEO_DIR = tmp_path
     load_content()
     child, code = child_and_code
     kid = Client()

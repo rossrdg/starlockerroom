@@ -12,7 +12,6 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import threading
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -22,7 +21,7 @@ from django.urls import reverse
 
 from apps.accounts import services as accounts_services
 from apps.accounts.models import Child
-from apps.content.models import Clip, Day
+from apps.content.models import Day
 from apps.content.services import load_content
 from apps.progress import services
 from apps.progress.labels import STAT_LABELS
@@ -38,24 +37,10 @@ SOFIA = ZoneInfo("Europe/Sofia")
 
 
 @pytest.fixture
-def video_dir(settings, tmp_path: Path) -> Path:
-    folder = tmp_path / "clips"
-    folder.mkdir()
-    settings.CONTENT_VIDEO_DIR = folder
-    return folder
-
-
-@pytest.fixture
-def content(settings, video_dir: Path) -> None:
+def content(settings) -> None:
     """The real 30 days, served although unverified (as with DEBUG on)."""
     settings.SERVE_UNVERIFIED_CONTENT = True
     load_content()
-
-
-@pytest.fixture
-def videos(content, video_dir: Path) -> None:
-    for clip in Clip.objects.all():
-        (video_dir / clip.filename).write_bytes(b"\x00\x00\x00\x18ftypmp42 not really a video")
 
 
 @pytest.fixture
@@ -222,40 +207,33 @@ def test_7_the_story_gives_10_xp_once(content, kid, child) -> None:
     assert xp(child) == 10
 
 
-def test_8_clip_and_question_wait_for_the_story(content, videos, kid, child) -> None:
+def test_8_the_question_waits_for_the_story(content, kid, child) -> None:
     html = page(kid)
     assert "Отговори" not in html
-    assert "Гледах" not in html
-    assert "Първо прочети историята." in post(kid, "clip", day=1)
     assert "Първо прочети историята." in answer(kid, 1, right=True)
     assert actions(child) == []
 
 
-def test_9_the_clip_gives_15_xp_only_when_its_video_exists(content, video_dir, kid, child) -> None:
+# --- Slice 8a, behaviour 51: no clip in the day ------------------------------------
+
+
+def test_8a_after_the_story_comes_the_question_and_nothing_else(content, kid) -> None:
+    html = read(kid, 1)
+    assert "Вечер · Въпрос" in html
+    for gone in ("Следобед", "Гледах", "<video", "Клип"):
+        assert gone not in html
+
+
+def test_8a_a_day_is_done_with_the_story_and_the_question(content, kid) -> None:
     read(kid, 1)
-    html = page(kid)
-    assert "Гледах" not in html
-    assert "Клипът още го няма." in post(kid, "clip", day=1)
-    assert actions(child, Kind.CLIP) == []
-
-    clip = Clip.objects.get(content_id="clip-01")
-    (video_dir / clip.filename).write_bytes(b"video")
-    html = page(kid)
-    assert clip.title in html
-    assert "Гледах" in html
-    assert "+15 XP. +1 Дрибъл." in post(kid, "clip", day=1)
-    assert "Това вече е отбелязано." in post(kid, "clip", day=1)
-    assert [(a.xp, a.stat) for a in actions(child, Kind.CLIP)] == [(15, "dribble")]
+    html = answer(kid, 1, right=False)
+    assert "Днешният ден е минат" in html
 
 
-def test_9_an_unverified_clip_is_not_served_in_production(
-    settings, content, videos, kid, clock, child
-) -> None:
-    settings.SERVE_UNVERIFIED_CONTENT = False
-    verify(1, clock.now().date())
-    read(kid, 1)
-    assert "Гледах" not in page(kid)
-    assert "Клипът още го няма." in post(kid, "clip", day=1)
+@pytest.mark.parametrize("path", ["/play/clip/", "/play/video/"])
+def test_8a_the_clip_addresses_are_gone(content, kid, path) -> None:
+    assert kid.get(path).status_code == 404
+    assert kid.post(path, {"day": 1}).status_code == 404
 
 
 def test_10_a_right_answer_gives_25_xp(content, kid, child) -> None:
@@ -353,6 +331,9 @@ def test_12_the_database_refuses_a_second_row(child, first, second) -> None:
         ({"kind": "story", "day_number": None}, "a story has a day of content"),
         ({"kind": "story", "day_number": 1, "correct": True}, "only the question is right"),
         ({"kind": "quiz", "day_number": 1, "correct": None}, "the question is right or wrong"),
+        # Slice 8a: "watched" is no kind any more, with or without a day.
+        ({"kind": "clip", "day_number": 1}, "the clip is gone"),
+        ({"kind": "clip", "day_number": None}, "the clip is gone"),
     ],
 )
 def test_12_the_database_refuses_a_row_that_makes_no_sense(child, clock, fields, why) -> None:
@@ -369,7 +350,7 @@ def test_12_a_row_that_makes_sense_is_kept(child, clock) -> None:
 
 
 @pytest.mark.django_db(transaction=True)
-def test_12_requests_at_the_same_moment_give_xp_once(settings, video_dir, child, clock) -> None:
+def test_12_requests_at_the_same_moment_give_xp_once(settings, child, clock) -> None:
     settings.SERVE_UNVERIFIED_CONTENT = True
     load_content()
     now = clock.now()
@@ -415,10 +396,9 @@ def answer_for_day(kid: Client, real_day: int, claimed_day: int) -> str:
 def test_14_only_a_signed_in_child_plays(content, child, parent) -> None:
     stranger = Client()
     assert "Още не си в съблекалнята" in stranger.get(reverse("progress:play")).content.decode()
-    for name in ("story", "clip", "quiz", "habits"):
+    for name in ("story", "quiz", "habits"):
         response = stranger.post(reverse(f"progress:{name}"), {"day": 1, "option": "a"})
         assert response["Location"] == reverse("progress:play")
-    assert stranger.get(reverse("progress:video"))["Location"] == reverse("progress:play")
 
     grown_up = Client()
     grown_up.force_login(parent)
@@ -512,9 +492,8 @@ def test_19_20_the_first_session_reaches_level_2_even_with_a_wrong_answer(
     assert "Още 68 XP до ниво 3" in page(kid)
 
 
-def test_21_the_card_grows_from_actions_only(content, videos, kid, clock) -> None:
+def test_21_the_card_grows_from_actions_only(content, kid, clock) -> None:
     read(kid, 1)
-    post(kid, "clip", day=1)
     answer(kid, 1, right=True)
     report(kid)
     tomorrow(clock)
@@ -522,7 +501,7 @@ def test_21_the_card_grows_from_actions_only(content, videos, kid, clock) -> Non
     answer(kid, 2, right=False)
     stats = kid.get(reverse("progress:play")).context["progress"].stats
     assert stats == {
-        "dribble": 41,
+        "dribble": 40,
         "shooting": 40,
         "passing": 40,
         "speed": 40,
@@ -531,16 +510,21 @@ def test_21_the_card_grows_from_actions_only(content, videos, kid, clock) -> Non
     }
 
 
-def test_22_without_any_video_the_skills_say_how_to_unlock(content, kid) -> None:
-    card = {s["name"]: s for s in kid.get(reverse("progress:play")).context["card"]}
-    assert all(card[name]["locked"] for name in ("dribble", "shooting", "passing", "speed"))
-    assert not card["discipline"]["locked"]
-    assert not card["game_iq"]["locked"]
-    assert page(kid).count("Отключва се с клиповете") == 4
-
-
-def test_22_with_a_video_the_skills_show_numbers(content, videos, kid) -> None:
-    assert "Отключва се с клиповете" not in page(kid)
+def test_8a_the_card_shows_six_numbers_nothing_locked(content, kid) -> None:
+    """Slice 8a, behaviour 53 (replaces 22): the four skills stay at 40 until 8b."""
+    card = kid.get(reverse("progress:play")).context["card"]
+    assert [(s["name"], s["value"]) for s in card] == [
+        ("dribble", 40),
+        ("shooting", 40),
+        ("passing", 40),
+        ("speed", 40),
+        ("discipline", 40),
+        ("game_iq", 40),
+    ]
+    assert all("locked" not in s for s in card)
+    html = page(kid)
+    assert "Отключва се" not in html
+    assert html.count("<strong>40</strong>") == 6
 
 
 def test_23_the_award_is_shown_once(content, kid) -> None:
@@ -608,26 +592,6 @@ def test_25_a_daylight_saving_night_is_one_day(content, child, night) -> None:
     assert services.game_date(almost + dt.timedelta(minutes=1)) == night.date() + dt.timedelta(
         days=2
     )
-
-
-# --- 27: the video ---------------------------------------------------------------
-
-
-def test_27_the_video_goes_only_to_the_child_and_only_today_s_clip(content, video_dir, kid) -> None:
-    assert kid.get(reverse("progress:video")).status_code == 404
-    clip = Clip.objects.get(content_id="clip-01")
-    (video_dir / clip.filename).write_bytes(b"clip one")
-    response = kid.get(reverse("progress:video"))
-    assert response.status_code == 200
-    assert response["Content-Type"] == "video/mp4"
-    assert b"".join(response.streaming_content) == b"clip one"
-    assert "private" in response["Cache-Control"]
-
-
-def test_27_no_file_name_ever_comes_from_the_request(content, video_dir, kid) -> None:
-    (video_dir.parent / "secret.mp4").write_bytes(b"not for you")
-    for path in ("/play/video/../secret.mp4", "/play/video/secret.mp4"):
-        assert kid.get(path).status_code == 404
 
 
 # --- 28-30: data ---------------------------------------------------------------

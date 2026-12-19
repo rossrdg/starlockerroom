@@ -11,7 +11,7 @@ Decisions behind the rules: docs/decisions.md, slice 5. In short:
 * The child gets the next day of content on each new calendar day (Europe/Sofia),
   but only once the previous one was started, i.e. its story was read. No story
   is ever lost; at most one new day per calendar day.
-* The story unlocks the clip and the question; habits are any time.
+* The story unlocks the question; habits are any time.
 * The streak counts started days. One missed calendar day is tolerated (it
   neither counts nor breaks); days on which no new day could be had through no
   fault of the child (waiting for review, the season over) are not missed.
@@ -29,21 +29,20 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-#: The stats fed by something other than a clip. The clip feeds its own skill.
+#: The stats an action feeds. Nothing feeds the four skills yet (slice 8b).
 QUIZ_STAT = "game_iq"
 HABITS_STAT = "discipline"
 
 
 class Kind(StrEnum):
     STORY = "story"
-    CLIP = "clip"
     QUIZ = "quiz"
     HABITS = "habits"
     STREAK_BONUS = "streak_bonus"
 
 
 #: What the child does with a day of content - at most once per day.
-DAY_KINDS = (Kind.STORY, Kind.CLIP, Kind.QUIZ)
+DAY_KINDS = (Kind.STORY, Kind.QUIZ)
 #: What happens at most once per calendar day.
 DATE_KINDS = (Kind.HABITS, Kind.STREAK_BONUS)
 
@@ -73,7 +72,6 @@ class Today:
     day_number: int | None = None
     #: Its story was read - today, by definition, since a started day closes at midnight.
     started: bool = False
-    clip_done: bool = False
     quiz_done: bool = False
     quiz_correct: bool | None = None
     habits_done: bool = False
@@ -85,7 +83,6 @@ class Refusal(StrEnum):
     NOT_PLAYING = "not_playing"  # waiting or season over
     DAY_OVER = "day_over"  # the form was for another day - usually yesterday's, after midnight
     STORY_FIRST = "story_first"
-    NO_VIDEO = "no_video"
     DONE = "done"
 
 
@@ -141,7 +138,6 @@ def today(
             screen=Screen.PLAY,
             day_number=number,
             started=True,
-            clip_done=any(r.kind is Kind.CLIP and r.day_number == number for r in history),
             quiz_done=quiz is not None,
             quiz_correct=None if quiz is None else quiz.correct,
             habits_done=_habits_done(history, on),
@@ -169,7 +165,6 @@ def refusal(
     state: Today,
     kind: Kind,
     day_number: int | None = None,
-    video_available: bool = False,
 ) -> Refusal | None:
     """Why the child may not do ``kind`` now, or None if it may."""
     if kind is Kind.STREAK_BONUS:
@@ -186,10 +181,6 @@ def refusal(
         return Refusal.DONE if state.started else None
     if not state.started:
         return Refusal.STORY_FIRST
-    if kind is Kind.CLIP:
-        if not video_available:
-            return Refusal.NO_VIDEO
-        return Refusal.DONE if state.clip_done else None
     return Refusal.DONE if state.quiz_done else None
 
 
@@ -224,14 +215,12 @@ def action_xp(kind: Kind, xp_table: Mapping[str, int], divisor: int, correct: bo
     return base
 
 
-def action_stat(kind: Kind, correct: bool = True, clip_skill: str | None = None) -> str | None:
+def action_stat(kind: Kind, correct: bool = True) -> str | None:
     """Which stat of the card an action feeds, if any.
 
     A wrong answer feeds nothing: game_iq is the one stat a child cannot talk up.
     Habits feed discipline for being reported, whatever the answers were.
     """
-    if kind is Kind.CLIP:
-        return clip_skill
     if kind is Kind.QUIZ:
         return QUIZ_STAT if correct else None
     if kind is Kind.HABITS:

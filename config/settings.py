@@ -41,12 +41,6 @@ DATABASES = {
     }
 }
 
-#: Folder with the weekly exercise clips. Deliberately outside the repository:
-#: the clips are large binaries and never belong in git. The folder may be
-#: empty or missing - the application starts anyway; the child sees no clip
-#: (and loses nothing) until its video is there.
-CONTENT_VIDEO_DIR = Path(env.required("CONTENT_VIDEO_DIR"))
-
 _FAKE_NOW_RAW = env.optional("FAKE_NOW")
 
 #: Request header that carries the visitor's real address when the app runs
@@ -116,7 +110,6 @@ SERVE_DRAFT_LEGAL_TEXTS = DEBUG
 
 CONTENT_DIR = BASE_DIR / "data" / "content"
 CONTENT_DAYS_DIR = CONTENT_DIR / "days"
-CONTENT_CLIPS_DIR = CONTENT_DIR / "clips"
 REWARDS_PATH = BASE_DIR / "data" / "rewards.toml"
 #: Where the pictures of the rewards are (the same folder as STATICFILES_DIRS).
 ART_DIR = BASE_DIR / "static"

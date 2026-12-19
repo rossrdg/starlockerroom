@@ -46,7 +46,6 @@ def count(history: list[Record], on: dt.date | None = None, available=None) -> T
         (Condition.STREAK, 7, Tally(streak=7)),
         (Condition.QUIZ_CORRECT, 5, Tally(quiz_correct=5)),
         (Condition.HABITS, 5, Tally(habits=5)),
-        (Condition.CLIPS, 5, Tally(clips=5)),
         (Condition.LEVEL, 4, Tally(level=4)),
     ],
 )
@@ -111,14 +110,12 @@ def test_each_count_counts_only_its_own_actions() -> None:
         Record(Kind.HABITS, day(0), xp=10, stat="discipline"),
         Record(Kind.HABITS, day(1), xp=10, stat="discipline"),
         Record(Kind.HABITS, day(2), xp=10, stat="discipline"),
-        Record(Kind.CLIP, day(0), 1, xp=15, stat="dribble"),
         Record(Kind.STREAK_BONUS, day(1), xp=200),
     ]
     counts = count(history, day(2))
     assert counts.days == 2
     assert counts.quiz_correct == 1
     assert counts.habits == 3
-    assert counts.clips == 1
     assert counts.streak == 2
 
 

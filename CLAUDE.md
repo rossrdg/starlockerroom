@@ -7,8 +7,9 @@
 ## Какво е това
 
 Геймифицирано web приложение (PWA; засега само BG, EN - отложено) за деца
-10–14 г.: дневен ритуал от три фази — сутрин история, следобед 15-секунден
-клип, вечер един въпрос и навици.
+10–14 г.: дневен ритуал — сутрин история, вечер един въпрос и навици.
+Седмичните клипове отпаднаха (19 декември 2026); следобедът става „Днес
+тренирах“ и правило на седмицата (парчета 8б и 8в, `docs/decisions.md`).
 XP, нива, стрийк, карта на играча с шест показателя, съблекалня с герой,
 аватар и стикери (малките игри — отделно парче, след пилота). MVP = 30 дни
 съдържание, пилот в една академия.
@@ -59,10 +60,10 @@ XP, нива, стрийк, карта на играча с шест показ�
 ```
 config/      settings, clock, зареждане и валидация на game.toml
 apps/accounts   родител (User), деца, вход, съгласие, права и изтриване — независимо
-apps/content    дни, клипове, каталогът на наградите   — не зависи от нищо
+apps/content    дни, навици, каталогът на наградите    — не зависи от нищо
 apps/progress   /play/, XP, нива, стрийк, показатели, истории — зависи от content и accounts
 apps/locker     /play/locker/: герой, аватар, стикери  — зависи от progress
-data/        game.toml, rewards.toml, content/days, content/clips, legal, nicknames.toml
+data/        game.toml, rewards.toml, content/days, legal, nicknames.toml
 scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 ```
 
@@ -89,7 +90,7 @@ uv run python scripts/check_images.py   # бюджети и формати в st
 uv run python scripts/audit.py          # уязвимости в uv.lock
 uv run --env-file .env python manage.py cleanup   # непотвърдени акаунти, стари опити, неактивност
 uv run --env-file .env python manage.py cleanup --dry-run   # само брои, нищо не праща и не трие
-uv run --env-file .env python manage.py load_content --check   # дни, клипове и rewards.toml
+uv run --env-file .env python manage.py load_content --check   # дни, навици и rewards.toml
 uv run --env-file .env python scripts/art.py kit <id> --name "..." --level N hero-1=a.png hero-2=b.png
 uv run --env-file .env python scripts/art.py boots <id> obuvki.png --socks socks-blue.png   # разлика със сините чорапи
 uv run --env-file .env python scripts/art.py accessory <id> hero-1=a.png hero-2=b.png   # по слой за всеки герой
@@ -125,7 +126,7 @@ uv run --env-file .env python scripts/art.py accessory <id> hero-1=a.png hero-2=
   забранени за теб в `.claude/settings.json`; тест пази, че кодът не ги вика.
 - Да слагаш заместители (временни картинки) в `static/`. Без картинка
   интерфейсът показва плочка с името.
-- Да измисляш факти в историите, въпросите и съветите. Съмнителен факт се
+- Да измисляш факти в историите и въпросите. Съмнителен факт се
   отбелязва за собственика, не се „поправя“ по памет.
 - Да четеш `.env` или друга тайна.
 - `git push`, `git remote`, промени по историята.

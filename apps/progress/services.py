@@ -4,7 +4,7 @@ Every action of the child goes through :func:`act`. It locks the child's row,
 so two requests of the same child (a double click, two tabs) run one after the
 other and the second sees what the first wrote; the unique constraints on
 progress.Action are the last line behind that. The client sends only *what* was
-done ("read", "watched", option "b", "reported"); how much it is worth is
+done ("read", option "b", "reported"); how much it is worth is
 decided here and in apps.progress.rules - never by the client.
 """
 
@@ -17,10 +17,9 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from apps.accounts.models import Child
-from apps.content.models import Clip, Day
-from apps.content.services import video_is_available
+from apps.content.models import Day
 from apps.progress import extensions, rules
-from apps.progress.labels import STAT_LABELS, TECHNICAL_STATS
+from apps.progress.labels import STAT_LABELS
 from apps.progress.models import Action
 from apps.progress.rules import Kind, Record, Refusal
 from config import clock
@@ -58,30 +57,6 @@ def available_from() -> dict[int, dt.date]:
     return {day.number: day.reviewed_on for day in days if day.is_verified and day.reviewed_on}
 
 
-def _clip_for(day_number: int | None) -> Clip | None:
-    if day_number is None:
-        return None
-    clip = Clip.objects.filter(first_day__lte=day_number, last_day__gte=day_number).first()
-    if clip is None or not (settings.SERVE_UNVERIFIED_CONTENT or clip.is_verified):
-        return None
-    return clip
-
-
-def playable_clip(day_number: int | None) -> Clip | None:
-    """The clip of a day, if a child may watch it now: served, and its video on disk."""
-    clip = _clip_for(day_number)
-    return clip if clip is not None and video_is_available(clip) else None
-
-
-def any_video() -> bool:
-    """Whether at least one clip has its video - otherwise the skills say "unlocked by clips"."""
-    return any(
-        video_is_available(clip)
-        for clip in Clip.objects.all()
-        if settings.SERVE_UNVERIFIED_CONTENT or clip.is_verified
-    )
-
-
 def _game() -> dict:
     return settings.GAME
 
@@ -114,7 +89,6 @@ class Standing:
     max_level: int
     streak: int
     stats: dict[str, int]
-    any_video: bool
     season: int
 
 
@@ -136,17 +110,15 @@ def standing(child: Child, now: dt.datetime) -> Standing:
             stats_config["max_value"],
             stats_config["points_per_action"],
         ),
-        any_video=any_video(),
         season=game["season"]["number"],
     )
 
 
 @dataclass(frozen=True)
 class Progress(Standing):
-    """Everything /play/ shows: the standing, and today's day of content and clip."""
+    """Everything /play/ shows: the standing, and today's day of content."""
 
     day: Day | None = None
-    clip: Clip | None = None
 
 
 def progress(child: Child, now: dt.datetime) -> Progress:
@@ -157,19 +129,13 @@ def progress(child: Child, now: dt.datetime) -> Progress:
     return Progress(
         **{name: getattr(base, name) for name in Standing.__dataclass_fields__},
         day=day,
-        clip=playable_clip(base.today.day_number),
     )
 
 
 def card(progress: Standing) -> list[dict]:
-    """The six stats as the child and the parent see them, locked ones marked."""
+    """The six stats as the child and the parent see them: always six numbers."""
     return [
-        {
-            "name": name,
-            "label": STAT_LABELS[name],
-            "value": value,
-            "locked": name in TECHNICAL_STATS and not progress.any_video,
-        }
+        {"name": name, "label": STAT_LABELS[name], "value": value}
         for name, value in progress.stats.items()
     ]
 
@@ -266,8 +232,7 @@ def act(
         available = available_from()
         state = state_of(records, on, available)
 
-        clip = playable_clip(state.day_number) if kind is Kind.CLIP else None
-        refused = rules.refusal(state, kind, day_number, video_available=clip is not None)
+        refused = rules.refusal(state, kind, day_number)
         if refused is not None:
             return Award(refused=refused)
 
@@ -282,7 +247,7 @@ def act(
         xp = rules.action_xp(
             kind, game["xp"]["action"], game["xp"]["quiz_wrong_answer_divisor"], correct
         )
-        stat = rules.action_stat(kind, correct, clip.skill if clip is not None else None)
+        stat = rules.action_stat(kind, correct)
         rows = [
             Action(
                 child=child,
