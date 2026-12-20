@@ -98,6 +98,6 @@ id = "d"
 text = "Да хване топката с ръце, за да спре играта"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Rosen Gurgov"
+reviewed_on = "2026-12-20"
+reviewed_hash = "6b9359d7da67884ac042ae713846041e5dc532de2049adbaeb629030d1ca2b23"
