@@ -109,7 +109,9 @@ def test_73_no_rule_at_all_is_fine(copy: Path) -> None:
 
 def test_73_a_second_rule_follows_the_first(copy: Path) -> None:
     a_second_rule(copy)
-    assert [rule.number for rule in read_content(copy, SKILLS, SEASON).rules] == [1, 2]
+    numbers = [rule.number for rule in read_content(copy, SKILLS, SEASON).rules]
+    assert numbers[:2] == [1, 2]
+    assert numbers == list(range(1, len(numbers) + 1))
 
 
 @pytest.mark.parametrize(

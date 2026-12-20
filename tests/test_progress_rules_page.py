@@ -166,9 +166,9 @@ def test_79_an_unverified_rule_is_nowhere_and_its_days_ask_the_story(
     for day in Day.objects.prefetch_related("options"):
         day.reviewed_by, day.reviewed_on, day.reviewed_hash = "test", dt_min(), day.current_hash
         day.save()
-    rule = rule_one()
-    rule.reviewed_hash = ""
-    rule.save()
+    # Every rule unverified: the real files may hold signed ones (rule 2 was
+    # signed on 19 December 2026, which broke the first version of this test).
+    Rule.objects.update(reviewed_hash="")
 
     html = page(kid)
     assert "Правило на седмицата" not in html
@@ -321,3 +321,18 @@ def test_89_without_its_picture_there_are_no_buttons(content, kid, settings, tmp
     assert '<details class="point' not in html
     assert '<details class="legend" open>' in html
     assert rule_one().points.get(number=1).text in html
+
+
+def test_79_an_unverified_rule_is_not_counted_while_a_later_one_is(settings, content, kid) -> None:
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    for day in Day.objects.prefetch_related("options"):
+        day.reviewed_by, day.reviewed_on, day.reviewed_hash = "test", dt_min(), day.current_hash
+        day.save()
+    Rule.objects.update(reviewed_hash="")
+    later = Rule.objects.exclude(number=1).order_by("number").first()
+    sign_in_database(later, dt_min())
+
+    html = page(kid)
+    assert "Правило на седмицата" not in html
+    assert "0 от 1" in html
+    assert kid.get(reverse("progress:rules-rule", args=[1])).status_code == 404
