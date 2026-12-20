@@ -132,6 +132,6 @@ id = "d"
 text = "Правилата на състезанието"
 
 [review]
-reviewed_by = ""
-reviewed_on = ""
-reviewed_hash = ""
+reviewed_by = "Rosen Gurgov"
+reviewed_on = "2026-12-20"
+reviewed_hash = "561a2e568ac610f93701da8a273be59b605736ff51599620551bfc58ecff7308"
