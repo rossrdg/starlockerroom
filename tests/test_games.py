@@ -36,6 +36,7 @@ pytestmark = pytest.mark.django_db
 ROOT = Path(__file__).resolve().parent.parent
 REAL_CONTENT = ROOT / "data" / "content"
 PENALTIES = REAL_CONTENT / "games" / "penalties.html"
+PUZZLE = REAL_CONTENT / "games" / "ball-puzzle.html"
 
 
 # --- Fixtures and helpers --------------------------------------------------------------
@@ -135,19 +136,19 @@ def problems_of(folder: Path) -> list[str]:
 
 def test_92_the_game_opens_with_the_story_of_its_day(content, kid, clock) -> None:
     play_to(kid, clock, 5)
-    assert line(kid) == "0 от 1"
+    assert line(kid) == "0 от 2"
     clock.advance(days=1)
-    assert line(kid) == "0 от 1"  # day 6 is open, its story not read yet
+    assert line(kid) == "0 от 2"  # day 6 is open, its story not read yet
     read_story(kid, clock, 6)
-    assert line(kid) == "1 от 1"
+    assert line(kid) == "1 от 2"
 
 
 def test_93_a_week_away_only_puts_the_game_off(content, kid, clock) -> None:
     play_to(kid, clock, 5)
     clock.advance(days=8)
-    assert line(kid) == "0 от 1"
+    assert line(kid) == "0 от 2"
     read_story(kid, clock, 6)
-    assert line(kid) == "1 от 1"
+    assert line(kid) == "1 от 2"
 
 
 def test_92_no_games_no_line(settings, kid, clock, copy) -> None:
@@ -296,12 +297,12 @@ def test_98_an_unchecked_game_is_nowhere(settings, kid, clock) -> None:
     load_content()
     play_to(kid, clock, 6)
     settings.SERVE_UNVERIFIED_CONTENT = False
-    assert not Game.objects.get().is_checked
+    assert not Game.objects.get(content_id="penalties").is_checked
     assert "Футболни игри" not in play_page(kid)
     assert kid.get(game_url()).status_code == 404
     assert kid.get(frame_url()).status_code == 404
-    sign_in_database(Game.objects.get())
-    assert line(kid) == "1 от 1"
+    sign_in_database(Game.objects.get(content_id="penalties"))
+    assert line(kid) == "1 от 1"  # the unchecked puzzle is not counted either
     assert kid.get(frame_url()).status_code == 200
 
 
@@ -413,7 +414,7 @@ def test_100_the_parent_sees_the_games_on_the_dashboard(content, kid, clock) -> 
         reverse("accounts:login"), {"email": "parent@example.com", "password": GOOD_PASSWORD}
     )
     page = parent.get(reverse("accounts:dashboard")).content.decode()
-    assert "Футболни игри: 1 от 1" in page
+    assert "Футболни игри: 1 от 2" in page
 
 
 # --- 101: the penalties, rewritten for the app ------------------------------------------
@@ -439,3 +440,69 @@ def test_101_the_end_screen_is_drawn_once() -> None:
     text = PENALTIES.read_text(encoding="utf-8")
     finish = text[text.index("function finish()") :]
     assert 'game.phase = "over"' in finish[: finish.index("}")]
+
+
+# --- 103-111: "Липсващи парчета" (slice 9b) ---------------------------------------------
+
+
+def test_103_the_puzzle_opens_on_day_13(content, kid, clock) -> None:
+    game = Game.objects.get(content_id="ball-puzzle")
+    assert (game.day, game.rule, game.name) == (13, 2, "Липсващи парчета")
+    play_to(kid, clock, 12)
+    assert line(kid) == "1 от 2"
+    clock.advance(days=1)
+    read_story(kid, clock, 13)
+    assert line(kid) == "2 от 2"
+    assert (
+        kid.get(reverse("locker:game-frame", args=["ball-puzzle"])).content == PUZZLE.read_bytes()
+    )
+
+
+def test_104_the_ball_of_rule_2_is_inside_the_file() -> None:
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    text = PUZZLE.read_text(encoding="utf-8")
+    assert game_file_problems(text, len(text.encode())) == []
+    assert len(text.encode()) < GAME_MAX_BYTES
+    encoded = re.search(r'"data:image/webp;base64,([A-Za-z0-9+/=]+)"', text)[1]
+    ball = Image.open(BytesIO(base64.b64decode(encoded)))
+    assert ball.format == "WEBP"
+    assert ball.size[0] == ball.size[1]  # a square around the ball
+
+
+def test_105_to_109_the_rules_of_the_puzzle() -> None:
+    text = PUZZLE.read_text(encoding="utf-8")
+    assert "const N = 6;" in text
+    assert "const ROUNDS = [4, 5, 6];" in text
+    assert "const TAP = 8;" in text
+    # Twice as many pieces as holes: the right one and a decoy of the same outline.
+    assert "pieces.push({ src: cell, shape: cell });" in text
+    assert "pieces.push({ src: far, shape: cell });" in text
+    # It lies only if it is the right piece and upright; otherwise it goes back.
+    assert "p.src === hole.cell && p.rot % 4 === 0" in text
+    assert "p.back = { x: p.x, y: p.y, t: 0 };" in text
+
+
+def test_110_the_facts_are_the_legend_of_rule_2() -> None:
+    import tomllib
+
+    text = PUZZLE.read_text(encoding="utf-8")
+    facts = re.search(r"const FACTS = \[(.*?)\];", text, re.S)[1]
+    legend = tomllib.loads((REAL_CONTENT / "rules" / "rule-2.toml").read_text(encoding="utf-8"))
+    for point in legend["point"]:
+        core = point["text"].rstrip(".").split(" - ")[0].replace("Прави се", "се прави")
+        assert core.lower() in facts.lower(), point["title"]
+    assert "Знаеше ли?" in text
+    assert "setInterval" not in text
+    finish = text[text.index("function finish()") :]
+    assert "function frame" not in finish[: finish.index("\n}\n")]
+
+
+def test_111_silent_and_big_enough_for_a_finger() -> None:
+    text = PUZZLE.read_text(encoding="utf-8")
+    assert re.search(r"const sound = \{\s*on: false,", text)
+    assert "Math.max(44," in text
+    assert not EMOJI.search(text)
