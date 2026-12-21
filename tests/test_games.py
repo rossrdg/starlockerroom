@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REAL_CONTENT = ROOT / "data" / "content"
 PENALTIES = REAL_CONTENT / "games" / "penalties.html"
 PUZZLE = REAL_CONTENT / "games" / "ball-puzzle.html"
+LINE_UP = REAL_CONTENT / "games" / "line-up.html"
 
 
 # --- Fixtures and helpers --------------------------------------------------------------
@@ -136,19 +137,19 @@ def problems_of(folder: Path) -> list[str]:
 
 def test_92_the_game_opens_with_the_story_of_its_day(content, kid, clock) -> None:
     play_to(kid, clock, 5)
-    assert line(kid) == "0 от 2"
+    assert line(kid) == "0 от 3"
     clock.advance(days=1)
-    assert line(kid) == "0 от 2"  # day 6 is open, its story not read yet
+    assert line(kid) == "0 от 3"  # day 6 is open, its story not read yet
     read_story(kid, clock, 6)
-    assert line(kid) == "1 от 2"
+    assert line(kid) == "1 от 3"
 
 
 def test_93_a_week_away_only_puts_the_game_off(content, kid, clock) -> None:
     play_to(kid, clock, 5)
     clock.advance(days=8)
-    assert line(kid) == "0 от 2"
+    assert line(kid) == "0 от 3"
     read_story(kid, clock, 6)
-    assert line(kid) == "1 от 2"
+    assert line(kid) == "1 от 3"
 
 
 def test_92_no_games_no_line(settings, kid, clock, copy) -> None:
@@ -292,7 +293,23 @@ def test_97_load_content_refuses_a_bad_game_file(copy) -> None:
 # --- 98: only the owner's check shows a game; any change undoes it ----------------------
 
 
-def test_98_an_unchecked_game_is_nowhere(settings, kid, clock) -> None:
+def unsign(folder: Path) -> None:
+    """Every game of the copy unchecked - whatever the owner has signed in the real file.
+
+    A test must not depend on which games are signed: the owner's check would break it.
+    """
+    path = folder / "games.toml"
+    text = re.sub(
+        r'^(checked_by|checked_on|checked_hash) = ".*"$',
+        r'\1 = ""',
+        path.read_text(encoding="utf-8"),
+        flags=re.M,
+    )
+    path.write_text(text, encoding="utf-8")
+
+
+def test_98_an_unchecked_game_is_nowhere(settings, kid, clock, copy) -> None:
+    unsign(copy)
     settings.SERVE_UNVERIFIED_CONTENT = True
     load_content()
     play_to(kid, clock, 6)
@@ -307,6 +324,7 @@ def test_98_an_unchecked_game_is_nowhere(settings, kid, clock) -> None:
 
 
 def test_98_check_game_signs_the_card_and_the_file(copy, settings, clock) -> None:
+    unsign(copy)
     load_content()
     before = (copy / "games.toml").read_text(encoding="utf-8")
     call_command("check_game", "penalties", "--by", "Росен", stdout=StringIO())
@@ -414,7 +432,7 @@ def test_100_the_parent_sees_the_games_on_the_dashboard(content, kid, clock) -> 
         reverse("accounts:login"), {"email": "parent@example.com", "password": GOOD_PASSWORD}
     )
     page = parent.get(reverse("accounts:dashboard")).content.decode()
-    assert "Футболни игри: 1 от 2" in page
+    assert "Футболни игри: 1 от 3" in page
 
 
 # --- 101: the penalties, rewritten for the app ------------------------------------------
@@ -449,10 +467,10 @@ def test_103_the_puzzle_opens_on_day_13(content, kid, clock) -> None:
     game = Game.objects.get(content_id="ball-puzzle")
     assert (game.day, game.rule, game.name) == (13, 2, "Липсващи парчета")
     play_to(kid, clock, 12)
-    assert line(kid) == "1 от 2"
+    assert line(kid) == "1 от 3"
     clock.advance(days=1)
     read_story(kid, clock, 13)
-    assert line(kid) == "2 от 2"
+    assert line(kid) == "2 от 3"
     assert (
         kid.get(reverse("locker:game-frame", args=["ball-puzzle"])).content == PUZZLE.read_bytes()
     )
@@ -506,3 +524,80 @@ def test_111_silent_and_big_enough_for_a_finger() -> None:
     assert re.search(r"const sound = \{\s*on: false,", text)
     assert "Math.max(44," in text
     assert not EMOJI.search(text)
+
+
+# --- 112-119: "Подреди отбора" (slice 9c) -----------------------------------------------
+
+
+def test_112_the_line_up_opens_on_day_20(content, kid, clock) -> None:
+    game = Game.objects.get(content_id="line-up")
+    assert (game.day, game.rule, game.name) == (20, 3, "Подреди отбора")
+    play_to(kid, clock, 19)
+    assert line(kid) == "2 от 3"
+    clock.advance(days=1)
+    read_story(kid, clock, 20)
+    assert line(kid) == "3 от 3"
+    assert kid.get(reverse("locker:game-frame", args=["line-up"])).content == LINE_UP.read_bytes()
+
+
+def test_113_three_rounds() -> None:
+    text = LINE_UP.read_text(encoding="utf-8")
+    assert 'const NAMES = ["Излез на терена", "Смяна", "Без повече смени"];' in text
+    assert '"Кръг " + (index + 1) + " от 3 · "' in text
+
+
+def test_114_a_bench_of_fourteen_with_two_keepers() -> None:
+    text = LINE_UP.read_text(encoding="utf-8")
+    assert "const KEEPERS = [1, 12];" in text
+    assert "[...Array(14).keys()]" in text
+
+
+def test_115_the_referee_speaks_the_legend_of_rule_3() -> None:
+    import tomllib
+
+    text = LINE_UP.read_text(encoding="utf-8")
+    legend = tomllib.loads((REAL_CONTENT / "rules" / "rule-3.toml").read_text(encoding="utf-8"))
+    for point in legend["point"]:
+        assert f'"{point["text"]}"' in text, point["title"]
+    check = text[text.index("function checkLineUp()") : text.index("// Round 2:")]
+    order = [check.index(f"LAW.{key}") for key in ("most", "keeper", "least", "captain")]
+    assert order == sorted(order)
+    # Two keepers: the words of the evening question of day 17, signed off with rule 3.
+    day_17 = next(q for q in legend["question"] if q["day"] == 17)
+    assert day_17["feedback_wrong"] in text
+
+
+def test_116_the_substitution_is_exactly_the_one_asked() -> None:
+    text = LINE_UP.read_text(encoding="utf-8")
+    check = text[text.index("function checkSub()") : text.index("// Round 3:")]
+    for words in (
+        "още е на терена",
+        "още е на пейката",
+        "не трябваше да излиза",
+        "не трябваше да влиза",
+        "Капитанът излезе",
+    ):
+        assert words in check
+    assert "game.subs = [[order[0], 13], [order[1], 14]];" in text  # one of the two is the captain
+
+
+def test_117_the_match_stops_under_seven() -> None:
+    text = LINE_UP.read_text(encoding="utf-8")
+    assert "const right = count >= 7;" in text
+    assert "while (left >= 7)" in text
+
+
+def test_118_the_end_screen_tells_one_point_of_the_legend() -> None:
+    text = LINE_UP.read_text(encoding="utf-8")
+    assert "const FACTS = Object.values(LAW);" in text
+    assert "Знаеше ли?" in text
+    finish = text[text.index("function finish()") :]
+    assert "function frame" not in finish[: finish.index("\n}\n")]
+
+
+def test_119_silent_big_enough_and_clean() -> None:
+    text = LINE_UP.read_text(encoding="utf-8")
+    assert re.search(r"const sound = \{\s*on: false,", text)
+    assert "Math.max(44," in text
+    assert game_file_problems(text, len(text.encode())) == []
+    assert len(text.encode()) < GAME_MAX_BYTES
