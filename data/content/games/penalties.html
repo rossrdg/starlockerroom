@@ -236,7 +236,7 @@ const game = {
   round: 1,
   mine: [],   // "goal" | "miss" per kick
   theirs: [],
-  phase: "waiting", // waiting (for the whistle) | aiming | flying | resolving
+  phase: "waiting", // waiting (for the whistle) | aiming | flying | resolving | over (the end screen)
   timer: 0,
   whistleAt: 0,
   whistled: 0,  // seconds since the whistle, for the drawing
@@ -517,6 +517,7 @@ function nextOrEnd() {
 
 function finish() {
   game.screen = "end";
+  game.phase = "over"; // once: the end screen is drawn one time, not on every frame
   sound.whistle();
   const a = score(game.mine);
   const b = score(game.theirs);
@@ -584,7 +585,7 @@ function update(dt, now) {
     b.trail.push({ x: b.x, y: b.y, r: b.r * 0.75 });
     if (b.trail.length > 10) b.trail.shift();
     if (b.z >= 1) settle();
-  } else if (game.phase === "resolving") {
+  } else if (game.phase === "resolving" && game.screen === "playing") {
     game.timer += dt;
     b.x += b.vx * dt * 0.4;
     b.y += Math.sin(game.timer * 8) * 0.6;
