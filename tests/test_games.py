@@ -432,3 +432,10 @@ def test_101_the_penalties_wait_for_the_whistle() -> None:
     text = PENALTIES.read_text(encoding="utf-8")
     assert "Без сигнал на съдията дузпата се бие отново." in text
     assert "Знаеше ли?" in text
+
+
+def test_101_the_end_screen_is_drawn_once() -> None:
+    """A bug of 9a: finish() ran on every frame - a new fact each time, the screen shook."""
+    text = PENALTIES.read_text(encoding="utf-8")
+    finish = text[text.index("function finish()") :]
+    assert 'game.phase = "over"' in finish[: finish.index("}")]
