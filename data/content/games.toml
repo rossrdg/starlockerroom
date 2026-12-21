@@ -20,9 +20,9 @@ name = "Подреди отбора"
 description = "Ти си треньорът: изведи отбора, направи смени и реши дали мачът може да продължи."
 day = 20
 rule = 3
-checked_by = ""
-checked_on = ""
-checked_hash = ""
+checked_by = "Rosen Gurgov"
+checked_on = "2026-12-21"
+checked_hash = "fa9c18d39eb450953029877a7030ea00218e56f304a6207c9526fba9d516b085"
 
 [[game]]
 id = "ball-puzzle"
