@@ -38,6 +38,7 @@ REAL_CONTENT = ROOT / "data" / "content"
 PENALTIES = REAL_CONTENT / "games" / "penalties.html"
 PUZZLE = REAL_CONTENT / "games" / "ball-puzzle.html"
 LINE_UP = REAL_CONTENT / "games" / "line-up.html"
+MATCH_READY = REAL_CONTENT / "games" / "match-ready.html"
 
 
 # --- Fixtures and helpers --------------------------------------------------------------
@@ -137,19 +138,19 @@ def problems_of(folder: Path) -> list[str]:
 
 def test_92_the_game_opens_with_the_story_of_its_day(content, kid, clock) -> None:
     play_to(kid, clock, 5)
-    assert line(kid) == "0 от 3"
+    assert line(kid) == "0 от 4"
     clock.advance(days=1)
-    assert line(kid) == "0 от 3"  # day 6 is open, its story not read yet
+    assert line(kid) == "0 от 4"  # day 6 is open, its story not read yet
     read_story(kid, clock, 6)
-    assert line(kid) == "1 от 3"
+    assert line(kid) == "1 от 4"
 
 
 def test_93_a_week_away_only_puts_the_game_off(content, kid, clock) -> None:
     play_to(kid, clock, 5)
     clock.advance(days=8)
-    assert line(kid) == "0 от 3"
+    assert line(kid) == "0 от 4"
     read_story(kid, clock, 6)
-    assert line(kid) == "1 от 3"
+    assert line(kid) == "1 от 4"
 
 
 def test_92_no_games_no_line(settings, kid, clock, copy) -> None:
@@ -432,7 +433,7 @@ def test_100_the_parent_sees_the_games_on_the_dashboard(content, kid, clock) -> 
         reverse("accounts:login"), {"email": "parent@example.com", "password": GOOD_PASSWORD}
     )
     page = parent.get(reverse("accounts:dashboard")).content.decode()
-    assert "Футболни игри: 1 от 3" in page
+    assert "Футболни игри: 1 от 4" in page
 
 
 # --- 101: the penalties, rewritten for the app ------------------------------------------
@@ -467,10 +468,10 @@ def test_103_the_puzzle_opens_on_day_13(content, kid, clock) -> None:
     game = Game.objects.get(content_id="ball-puzzle")
     assert (game.day, game.rule, game.name) == (13, 2, "Липсващи парчета")
     play_to(kid, clock, 12)
-    assert line(kid) == "1 от 3"
+    assert line(kid) == "1 от 4"
     clock.advance(days=1)
     read_story(kid, clock, 13)
-    assert line(kid) == "2 от 3"
+    assert line(kid) == "2 от 4"
     assert (
         kid.get(reverse("locker:game-frame", args=["ball-puzzle"])).content == PUZZLE.read_bytes()
     )
@@ -533,10 +534,10 @@ def test_112_the_line_up_opens_on_day_20(content, kid, clock) -> None:
     game = Game.objects.get(content_id="line-up")
     assert (game.day, game.rule, game.name) == (20, 3, "Подреди отбора")
     play_to(kid, clock, 19)
-    assert line(kid) == "2 от 3"
+    assert line(kid) == "2 от 4"
     clock.advance(days=1)
     read_story(kid, clock, 20)
-    assert line(kid) == "3 от 3"
+    assert line(kid) == "3 от 4"
     assert kid.get(reverse("locker:game-frame", args=["line-up"])).content == LINE_UP.read_bytes()
 
 
@@ -599,5 +600,100 @@ def test_119_silent_big_enough_and_clean() -> None:
     text = LINE_UP.read_text(encoding="utf-8")
     assert re.search(r"const sound = \{\s*on: false,", text)
     assert "Math.max(44," in text
+    assert game_file_problems(text, len(text.encode())) == []
+    assert len(text.encode()) < GAME_MAX_BYTES
+
+
+# --- 120-127: "Готов за мача" (slice 9d) ------------------------------------------------
+
+
+def legend(number: int) -> dict:
+    import tomllib
+
+    path = REAL_CONTENT / "rules" / f"rule-{number}.toml"
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def test_120_match_ready_opens_on_day_27(content, kid, clock) -> None:
+    game = Game.objects.get(content_id="match-ready")
+    assert (game.day, game.rule, game.name) == (27, 4, "Готов за мача")
+    play_to(kid, clock, 26)
+    assert line(kid) == "3 от 4"
+    clock.advance(days=1)
+    read_story(kid, clock, 27)
+    assert line(kid) == "4 от 4"
+    frame = kid.get(reverse("locker:game-frame", args=["match-ready"]))
+    assert frame.content == MATCH_READY.read_bytes()
+
+
+def test_121_three_rounds_and_a_clock_that_only_shows() -> None:
+    text = MATCH_READY.read_text(encoding="utf-8")
+    assert 'const NAMES = ["Облечи играча", "Обецата", "Вратарят"];' in text
+    assert '"Кръг " + (index + 1) + " от 3 · "' in text
+    assert 'getElementById("clock").textContent = clock(' in text
+
+
+def test_122_guards_go_under_the_socks() -> None:
+    text = MATCH_READY.read_text(encoding="utf-8")
+    drop = text[text.index("function onUp()") :]
+    drop = drop[: drop.index("\n}\n")]
+    assert 'slot === "guards" && game.wearing.socks' in drop
+    assert "LAW.socks" in drop
+    assert "game.tray.push(game.wearing[slot])" in drop  # a second item sends the first back
+
+
+def test_123_the_referee_checks_in_the_order_of_the_legend() -> None:
+    text = MATCH_READY.read_text(encoding="utf-8")
+    for point in legend(4)["point"]:
+        assert f'"{point["text"]}"' in text, point["title"]
+    check = text[text.index("function check()") :]
+    check = check[: check.index("\n}\n")]
+    order = [
+        check.index(f"LAW.{key}")
+        for key in ("shirt", "shorts", "guards", "socks", "boots", "safety")
+    ]
+    assert order == sorted(order)
+
+
+def test_124_the_earring_comes_off() -> None:
+    text = MATCH_READY.read_text(encoding="utf-8")
+    assert (
+        'const REMOVE = "Опасните предмети се свалят, не се залепват с лента и не се покриват.";'
+        in text
+    )
+    assert remove_in(legend(4))
+    earring = text[text.index("function earring(choice)") :]
+    assert 'if (choice !== "off") return referee(REMOVE);' in earring
+    assert '["shirt"]' in earring[: earring.index("\n}\n")]  # then a player in a vest
+
+
+def remove_in(rule: dict) -> bool:
+    safety = next(p for p in rule["point"] if p["title"] == "Безопасност")
+    return safety["text"].endswith(
+        "Опасните предмети се свалят, не се залепват с лента и не се покриват."
+    )
+
+
+def test_125_the_keeper_wears_a_colour_of_his_own() -> None:
+    text = MATCH_READY.read_text(encoding="utf-8")
+    keeper = next(p for p in legend(3)["point"] if p["title"] == "Вратар")
+    assert f'const KEEPER = "{keeper["text"]}";' in text
+    colour = text[text.index("function keeperColour(choice)") :]
+    colour = colour[: colour.index("\n}\n")]
+    assert colour.count("return referee(") == 2  # the team's colour and the referee's: no
+
+
+def test_126_the_end_screen_tells_one_point_of_rule_4() -> None:
+    text = MATCH_READY.read_text(encoding="utf-8")
+    assert "const FACTS = Object.values(LAW);" in text
+    assert "Знаеше ли?" in text
+    finish = text[text.index("function finish()") :]
+    assert "function frame" not in finish[: finish.index("\n}\n")]
+
+
+def test_127_silent_big_enough_and_clean() -> None:
+    text = MATCH_READY.read_text(encoding="utf-8")
+    assert re.search(r"const sound = \{\s*on: false,", text)
+    assert "Math.max(56," in text  # the cards of the items
     assert game_file_problems(text, len(text.encode())) == []
     assert len(text.encode()) < GAME_MAX_BYTES
