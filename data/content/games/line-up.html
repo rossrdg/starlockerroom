@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подреди отбора</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b162c;
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: #f8fafc;
+    -webkit-user-select: none; user-select: none; }
+  #game { position: relative; width: 100%; height: 100%; max-width: 560px; margin: 0 auto; overflow: hidden;
+    background: radial-gradient(circle at 50% 0%, #17305c 0%, #0b162c 60%); }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .hud { position: absolute; top: 10px; left: 12px; right: 58px; pointer-events: none; }
+  .round { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #67e8f9; }
+  .task { margin-top: 3px; font-size: 15px; font-weight: 800; line-height: 1.3; }
+  .task b { color: #facc15; }
+  .icons { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .icon { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .22); background: rgba(15, 23, 42, .88);
+    display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+  .icon svg { width: 20px; height: 20px; stroke: #f8fafc; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .actions { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; gap: 10px; }
+  .actions button { flex: 1; padding: 12px; border: 0; border-radius: 14px; cursor: pointer; font: inherit; font-size: 18px;
+    font-weight: 900; text-transform: uppercase; letter-spacing: .04em; color: #0f172a;
+    background: linear-gradient(180deg, #fde047, #eab308); box-shadow: 0 4px 0 #a16207; }
+  .actions button:active { transform: translateY(3px); box-shadow: 0 1px 0 #a16207; }
+  .actions button.no { background: linear-gradient(180deg, #fda4af, #f43f5e); box-shadow: 0 4px 0 #9f1239; }
+  .actions button.yes { background: linear-gradient(180deg, #86efac, #22c55e); box-shadow: 0 4px 0 #15803d; }
+  .actions button[hidden] { display: none; }
+  .ref { position: absolute; left: 14px; right: 14px; top: 34%; display: none; pointer-events: none; padding: 14px 16px;
+    border-radius: 16px; background: rgba(2, 6, 23, .94); border: 2px solid #facc15; box-shadow: 0 10px 30px rgba(0, 0, 0, .6); }
+  .ref.show { display: block; animation: pop .3s cubic-bezier(.175, .885, .32, 1.275); }
+  .ref.good { border-color: #22c55e; }
+  .ref strong { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #facc15; }
+  .ref.good strong { color: #4ade80; }
+  .ref span { display: block; margin-top: 4px; font-size: 16px; line-height: 1.4; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .modal { position: absolute; inset: 0; background: rgba(2, 6, 23, .86); display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 24px; text-align: center; }
+  .modal[hidden] { display: none; }
+  .modal h1, .modal h2 { margin: 6px 0 0; font-size: 32px; font-style: italic; font-weight: 900; text-transform: uppercase; letter-spacing: .03em; }
+  .modal p { margin: 10px 0 0; max-width: 330px; color: #cbd5e1; font-size: 15px; line-height: 1.45; }
+  .label { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #67e8f9; }
+  .go { margin-top: 22px; width: 100%; max-width: 320px; padding: 14px; border: 0; border-radius: 16px; cursor: pointer;
+    background: linear-gradient(180deg, #fde047, #eab308); box-shadow: 0 5px 0 #a16207; color: #0f172a;
+    font: inherit; font-size: 20px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; }
+  .go:active { transform: translateY(4px); box-shadow: 0 1px 0 #a16207; }
+  .fact { margin-top: 18px; max-width: 340px; padding: 12px 14px; border-radius: 14px; text-align: left;
+    background: rgba(30, 41, 59, .9); border: 1px solid rgba(250, 204, 21, .35); }
+  .fact strong { display: block; color: #facc15; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  .fact span { display: block; margin-top: 4px; color: #e2e8f0; font-size: 15px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="pitch" aria-label="Половин игрище, пейка с резерви и лента на капитана"></canvas>
+
+  <div class="hud">
+    <div class="round" id="round">Кръг 1 от 3 · Излез на терена</div>
+    <div class="task" id="task"></div>
+  </div>
+  <div class="icons">
+    <button class="icon" id="sound" type="button" aria-label="Включи звука" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="sound-off" d="M16 9l5 6M21 9l-5 6"/><path id="sound-on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" style="display:none"/></svg>
+    </button>
+    <button class="icon" id="again" type="button" aria-label="Започни отначало">
+      <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>
+    </button>
+  </div>
+
+  <div class="actions">
+    <button type="button" id="check">Начало</button>
+    <button type="button" class="yes" id="yes" hidden>Да</button>
+    <button type="button" class="no" id="no" hidden>Не</button>
+  </div>
+  <div class="ref" id="ref"><strong id="ref-title">Съдията</strong><span id="ref-text"></span></div>
+
+  <div class="modal" id="start">
+    <div class="label">Футболни игри</div>
+    <h1>Подреди отбора</h1>
+    <p>Ти си треньорът. Изведи отбора на терена, направи смени и реши кога мачът може да продължи. Съдията проверява всичко по правилата.</p>
+    <p>Влачи фланелките с пръст - от пейката на терена и обратно.</p>
+    <button class="go" type="button" id="begin">Започни</button>
+  </div>
+
+  <div class="modal" id="end" hidden>
+    <div class="label">Трите кръга са готови</div>
+    <h2>Браво, треньоре!</h2>
+    <div class="fact"><strong>Знаеше ли?</strong><span id="fact"></span></div>
+    <button class="go" type="button" id="replay">Играй пак</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/*
+ * Подреди отбора - a football game of StarLockerRoom (slice 9c), with rule 3.
+ *
+ * Three rounds: put a team on the pitch (at most 11, exactly one goalkeeper,
+ * at least 7, a captain with the armband), make substitutions as the coach
+ * asks, then decide after each injury whether the match may go on. The referee
+ * checks only what the legend of rule 3 says, in its words. No clock, no
+ * points, nothing sent or kept (decisions.md, "Футболни игри").
+ */
+
+// The legend of rule 3, as signed off by the owner - the referee's words and
+// the facts of the end screen.
+const LAW = {
+  most: "Всеки отбор може да има най-много 11 играчи на терена.",
+  keeper: "Един от играчите задължително е вратар. Той носи екип в цвят, различен от другите играчи и от съдиите.",
+  least: "Мачът не може да започне или да продължи, ако отборът има по-малко от 7 играчи.",
+  subs: "Резервните играчи могат да заменят съотборници. Броят на разрешените смени зависи от правилата на състезанието.",
+  captain: "Всеки отбор има капитан на терена, който носи отличителна лента на ръката.",
+};
+const FACTS = Object.values(LAW);
+
+const KEEPERS = [1, 12];
+const SQUAD = [...Array(14).keys()].map((i) => i + 1);
+// A usual 4-4-2, for the rounds that start with a team already on the pitch.
+const SPOTS = {
+  1: [0.5, 0.88], 2: [0.85, 0.7], 3: [0.15, 0.7], 4: [0.62, 0.72], 5: [0.38, 0.72],
+  6: [0.62, 0.48], 7: [0.85, 0.44], 8: [0.38, 0.48], 9: [0.62, 0.2], 10: [0.38, 0.2], 11: [0.15, 0.44],
+};
+const NAMES = ["Излез на терена", "Смяна", "Без повече смени"];
+
+// --- Sound: off until the child switches it on --------------------------------
+
+const sound = {
+  on: false,
+  ctx: null,
+  tone(type, from, to, length, volume, delay) {
+    if (!this.on) return;
+    if (!this.ctx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      this.ctx = new Ctx();
+    }
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    const now = this.ctx.currentTime + (delay || 0);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, now);
+    osc.frequency.exponentialRampToValueAtTime(to, now + length);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + length);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + length + 0.02);
+  },
+  drop() { this.tone("triangle", 520, 700, 0.1, 0.2); },
+  whistle() { this.tone("sine", 2800, 2700, 0.35, 0.12); },
+  good() { [523, 659, 784].forEach((f, i) => this.tone("triangle", f, f, 0.2, 0.18, i * 0.09)); },
+};
+
+// --- State ---------------------------------------------------------------------
+
+const canvas = document.getElementById("pitch");
+const ctx = canvas.getContext("2d");
+let W = 400;
+let H = 700;
+let L = {};
+
+const game = {
+  screen: "start", // start | playing | end
+  round: 0,
+  players: [],     // { n, keeper, onPitch, x, y } - x, y on the pitch as 0..1
+  captain: 0,      // the number wearing the armband; 0: the armband is on the bench
+  subs: [],        // round 2: the substitutions still to make, [out, in]
+  base: [],        // round 2: who was on the pitch before the substitution
+  steps: [],       // round 3: how many play after each injury
+  drag: null,
+  busy: false,     // the referee is talking
+  injured: [],     // round 3: players walking off, for the drawing
+};
+
+const random = (n) => Math.floor(Math.random() * n);
+const pick = (list) => list[random(list.length)];
+const onPitch = () => game.players.filter((p) => p.onPitch);
+const player = (n) => game.players.find((p) => p.n === n);
+
+function layout() {
+  const box = document.getElementById("game").getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = box.width;
+  H = box.height;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const shirt = Math.max(44, Math.min(54, (W - 24) / 7.5));
+  const benchRows = 2;
+  const benchHeight = benchRows * (shirt + 8) + 26;
+  const top = 86;
+  const bottom = 70;
+  const pitchHeight = Math.max(200, H - top - bottom - benchHeight - 12);
+  const pitchWidth = Math.min(W - 24, pitchHeight * 0.95);
+  L = {
+    shirt,
+    px: (W - pitchWidth) / 2,
+    py: top,
+    pw: pitchWidth,
+    ph: pitchHeight,
+    benchTop: top + pitchHeight + 12,
+    benchHeight,
+  };
+}
+
+// Where a bench shirt sits: the bench in two rows, in the order of the numbers.
+function benchSpot(index) {
+  const perRow = 7;
+  const gap = Math.min((W - 24) / perRow, L.shirt + 10);
+  const left = (W - gap * perRow) / 2 + gap / 2;
+  return { x: left + (index % perRow) * gap, y: L.benchTop + 24 + L.shirt / 2 + Math.floor(index / perRow) * (L.shirt + 8) };
+}
+
+// The armband's own place on the bench, when nobody wears it.
+function bandHome() {
+  return { x: W - 34, y: L.benchTop + 12 };
+}
+
+function where(p) {
+  if (p.onPitch) return { x: L.px + p.x * L.pw, y: L.py + p.y * L.ph };
+  const bench = game.players.filter((q) => !q.onPitch);
+  return benchSpot(bench.indexOf(p));
+}
+
+// --- Rounds --------------------------------------------------------------------
+
+function squad() {
+  return SQUAD.map((n) => ({ n, keeper: KEEPERS.includes(n), onPitch: false, x: 0.5, y: 0.5 }));
+}
+
+function lineUp() {
+  game.players = squad();
+  for (const p of game.players) {
+    if (SPOTS[p.n]) Object.assign(p, { onPitch: true, x: SPOTS[p.n][0], y: SPOTS[p.n][1] });
+  }
+}
+
+function startRound(index) {
+  game.round = index;
+  game.screen = "playing";
+  game.busy = false;
+  game.injured = [];
+  document.getElementById("round").textContent = "Кръг " + (index + 1) + " от 3 · " + NAMES[index];
+  const check = document.getElementById("check");
+  const yes = document.getElementById("yes");
+  const no = document.getElementById("no");
+  check.hidden = index === 2;
+  yes.hidden = no.hidden = index !== 2;
+  if (index === 0) {
+    game.players = squad();
+    game.captain = 0;
+    check.textContent = "Начало";
+    task("Изведи отбора на терена и дай лентата на капитана. После натисни <b>Начало</b>.");
+  } else if (index === 1) {
+    lineUp();
+    const outfield = onPitch().filter((p) => !p.keeper).map((p) => p.n);
+    game.captain = pick(outfield);
+    // Two substitutions; one of them takes the captain off, so the armband must move.
+    const first = pick(outfield.filter((n) => n !== game.captain));
+    const order = Math.random() < 0.5 ? [game.captain, first] : [first, game.captain];
+    game.subs = [[order[0], 13], [order[1], 14]];
+    check.textContent = "Готово";
+    nextSub();
+  } else {
+    lineUp();
+    for (const p of game.players) if (!p.onPitch) p.out = true; // every substitution is used
+    game.captain = pick(onPitch().filter((p) => !p.keeper).map((p) => p.n));
+    // Injuries one or two at a time, down to under 7 - and the last answer is "no".
+    game.steps = [];
+    let left = 11;
+    while (left >= 7) {
+      left -= left > 8 && Math.random() < 0.5 ? 2 : 1;
+      game.steps.push(left);
+    }
+    nextInjury();
+  }
+}
+
+function nextSub() {
+  const [out, inn] = game.subs[0];
+  game.base = onPitch().map((p) => p.n); // the team before this substitution
+  const many = game.subs.length === 2 ? "Първа смяна" : "Втора смяна";
+  task(many + ": треньорът сменя <b>№ " + out + "</b> с <b>№ " + inn + "</b>. После натисни <b>Готово</b>.");
+}
+
+function nextInjury() {
+  const count = game.steps[0];
+  const going = onPitch().filter((p) => !p.keeper && p.n !== game.captain);
+  const hurt = [];
+  while (onPitch().length > count) {
+    const p = going.splice(random(going.length), 1)[0];
+    p.onPitch = false;
+    p.out = true;
+    hurt.push(p.n);
+    game.injured.push({ n: p.n, x: p.x, y: p.y, t: 0 });
+  }
+  task("Контузия: " + hurt.map((n) => "<b>№ " + n + "</b>").join(" и ") + " излиза" + (hurt.length > 1 ? "т" : "") +
+    ". Смени няма. На терена остават <b>" + count + "</b>. Може ли мачът да продължи?");
+}
+
+function task(html) {
+  document.getElementById("task").innerHTML = html;
+}
+
+function begin() {
+  document.getElementById("start").hidden = true;
+  document.getElementById("end").hidden = true;
+  startRound(0);
+}
+
+function finish() {
+  game.screen = "end"; // once: the end screen is set one time, never per frame
+  document.getElementById("fact").textContent = FACTS[random(FACTS.length)];
+  document.getElementById("end").hidden = false;
+}
+
+// --- The referee ---------------------------------------------------------------------
+
+let refTimer = 0;
+function referee(text, good, then) {
+  const box = document.getElementById("ref");
+  document.getElementById("ref-title").textContent = good ? "Съдията: може" : "Съдията";
+  document.getElementById("ref-text").textContent = text;
+  box.classList.toggle("good", Boolean(good));
+  box.classList.remove("show");
+  void box.offsetWidth;
+  box.classList.add("show");
+  if (good) sound.good();
+  else sound.whistle();
+  game.busy = true;
+  clearTimeout(refTimer);
+  refTimer = setTimeout(() => {
+    box.classList.remove("show");
+    game.busy = false;
+    if (then) then();
+  }, good ? 1700 : 3200);
+}
+
+// Round 1: in the order of the legend - at most 11, one keeper, at least 7, a captain.
+function checkLineUp() {
+  const team = onPitch();
+  const keepers = team.filter((p) => p.keeper).length;
+  if (team.length > 11) return referee("На терена има " + team.length + ". " + LAW.most);
+  if (keepers === 0) return referee("Няма вратар. " + LAW.keeper);
+  // The words of the evening question of day 17, signed off with rule 3.
+  if (keepers > 1) return referee("На терена има " + keepers + " вратари. Точно един. Един от играчите на терена задължително е вратар - не повече и не без вратар.");
+  if (team.length < 7) return referee("На терена има " + team.length + ". " + LAW.least);
+  if (!game.captain) return referee("Няма капитан. " + LAW.captain);
+  const note = team.length < 11 ? " Можеше и с 11 - " + team.length + " също стига, защото са поне 7." : "";
+  referee("Мачът започва!" + note, true, () => startRound(1));
+}
+
+// Round 2: exactly the substitution the coach asked for - one out, one in.
+function checkSub() {
+  const [out, inn] = game.subs[0];
+  const team = onPitch();
+  const now = team.map((p) => p.n);
+  const target = game.base.filter((n) => n !== out).concat(inn);
+  if (team.length > 11) return referee("На терена има " + team.length + ". " + LAW.most);
+  if (player(out).onPitch) return referee("№ " + out + " още е на терена. Първо той излиза, после влиза резервата.");
+  if (!player(inn).onPitch) return referee("№ " + inn + " още е на пейката. " + LAW.subs);
+  const gone = target.find((n) => !now.includes(n));
+  if (gone) return referee("№ " + gone + " не трябваше да излиза. Треньорът смени само № " + out + ".");
+  const extra = now.find((n) => !target.includes(n));
+  if (extra) return referee("№ " + extra + " не трябваше да влиза. Треньорът вкара само № " + inn + ".");
+  if (!game.captain || !player(game.captain).onPitch) return referee("Капитанът излезе. " + LAW.captain + " Дай лентата на друг играч.");
+  player(out).out = true; // substituted: he does not come back
+  game.subs.shift();
+  if (game.subs.length) return referee("Смяната е по правилата.", true, nextSub);
+  referee("И втората смяна е по правилата.", true, () => startRound(2));
+}
+
+// Round 3: may the match go on with this many?
+function answer(goOn) {
+  if (game.busy || game.screen !== "playing" || game.round !== 2) return;
+  const count = game.steps[0];
+  const right = count >= 7;
+  if (goOn !== right) {
+    return referee(right ? "Може - на терена има " + count + ". Мачът спира чак под 7. " + LAW.least : "Не може - на терена има " + count + ". " + LAW.least);
+  }
+  game.steps.shift();
+  if (!right) return referee("Точно така. Под 7 играчи мачът спира.", true, finish);
+  referee("Точно така - " + count + " играчи са достатъчно. Мачът продължава.", true, nextInjury);
+}
+
+// --- Fingers ---------------------------------------------------------------------
+
+function pointerAt(event) {
+  const box = canvas.getBoundingClientRect();
+  return { x: event.clientX - box.left, y: event.clientY - box.top };
+}
+
+function onDown(event) {
+  if (game.screen !== "playing" || game.busy || game.round === 2) return;
+  const at = pointerAt(event);
+  const half = L.shirt / 2;
+  // The armband or a shirt, whichever is nearer the finger - the band sits on
+  // the captain's sleeve, so a touch on his shirt must still take the shirt.
+  const band = game.captain ? bandOn(player(game.captain)) : bandHome();
+  const toBand = Math.hypot(at.x - band.x, at.y - band.y);
+  const p = [...game.players].reverse().find((q) => {
+    if (q.out) return false;
+    const w = where(q);
+    return Math.abs(at.x - w.x) <= half && Math.abs(at.y - w.y) <= half;
+  });
+  const toShirt = p ? Math.hypot(at.x - where(p).x, at.y - where(p).y) : Infinity;
+  if (toBand <= 18 && toBand < toShirt) {
+    game.drag = { band: true, x: at.x, y: at.y };
+  } else if (p) {
+    game.drag = { p, x: at.x, y: at.y, lift: event.pointerType === "touch" ? half : 0 };
+  } else {
+    return;
+  }
+  canvas.setPointerCapture(event.pointerId);
+}
+
+function onMove(event) {
+  if (!game.drag) return;
+  const at = pointerAt(event);
+  game.drag.x = at.x;
+  game.drag.y = at.y;
+}
+
+function onUp() {
+  const d = game.drag;
+  game.drag = null;
+  if (!d) return;
+  const x = d.x;
+  const y = d.y - (d.lift || 0);
+  const inside = x >= L.px && x <= L.px + L.pw && y >= L.py && y <= L.py + L.ph;
+  if (d.band) {
+    const wearer = onPitch().find((p) => {
+      const w = where(p);
+      return Math.hypot(x - w.x, y - w.y) <= L.shirt * 0.7;
+    });
+    game.captain = wearer ? wearer.n : 0;
+    sound.drop();
+    return;
+  }
+  const p = d.p;
+  if (inside) {
+    p.onPitch = true;
+    p.x = Math.min(0.96, Math.max(0.04, (x - L.px) / L.pw));
+    p.y = Math.min(0.96, Math.max(0.04, (y - L.py) / L.ph));
+  } else {
+    p.onPitch = false;
+    if (game.captain === p.n) game.captain = 0; // the armband goes back to the bench
+  }
+  sound.drop();
+}
+
+// --- Drawing -------------------------------------------------------------------------
+
+function field() {
+  const { px, py, pw, ph } = L;
+  ctx.fillStyle = "#15803d";
+  ctx.fillRect(px, py, pw, ph);
+  for (let i = 0; i < 8; i += 2) {
+    ctx.fillStyle = "rgba(255,255,255,.05)";
+    ctx.fillRect(px, py + (ph / 8) * i, pw, ph / 8);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,.75)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px, py, pw, ph);
+  // The halfway line on top, with half the centre circle.
+  ctx.beginPath();
+  ctx.arc(px + pw / 2, py, pw * 0.16, 0, Math.PI);
+  ctx.stroke();
+  // Our penalty area and goal area at the bottom, the goal under them.
+  const area = { w: pw * 0.6, h: ph * 0.2 };
+  ctx.strokeRect(px + (pw - area.w) / 2, py + ph - area.h, area.w, area.h);
+  ctx.strokeRect(px + pw * 0.35, py + ph - ph * 0.07, pw * 0.3, ph * 0.07);
+  ctx.beginPath();
+  ctx.arc(px + pw / 2, py + ph - ph * 0.14, pw * 0.14, Math.PI * 1.2, Math.PI * 1.8);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.fillRect(px + pw * 0.42, py + ph, pw * 0.16, 5);
+  // The bench.
+  ctx.fillStyle = "rgba(15,23,42,.75)";
+  ctx.beginPath();
+  ctx.roundRect(8, L.benchTop, W - 16, L.benchHeight, 14);
+  ctx.fill();
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "800 11px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("ПЕЙКА", 20, L.benchTop + 16);
+}
+
+function shirt(n, keeper, x, y, size, faded) {
+  const s = size;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = faded ? 0.35 : 1;
+  ctx.shadowColor = "rgba(0,0,0,.45)";
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
+  // The goalkeeper in a colour of his own - Law 4.
+  ctx.fillStyle = keeper ? "#facc15" : "#2563eb";
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.18, -s * 0.42);
+  ctx.lineTo(-s * 0.46, -s * 0.28);
+  ctx.lineTo(-s * 0.36, -s * 0.06);
+  ctx.lineTo(-s * 0.28, -s * 0.12);
+  ctx.lineTo(-s * 0.28, s * 0.42);
+  ctx.lineTo(s * 0.28, s * 0.42);
+  ctx.lineTo(s * 0.28, -s * 0.12);
+  ctx.lineTo(s * 0.36, -s * 0.06);
+  ctx.lineTo(s * 0.46, -s * 0.28);
+  ctx.lineTo(s * 0.18, -s * 0.42);
+  ctx.quadraticCurveTo(0, -s * 0.3, -s * 0.18, -s * 0.42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = keeper ? "#713f12" : "#bfdbfe";
+  ctx.stroke();
+  ctx.fillStyle = keeper ? "#0f172a" : "#ffffff";
+  ctx.font = "900 " + Math.round(s * 0.36) + "px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(n), 0, s * 0.06);
+  ctx.restore();
+}
+
+function bandOn(p) {
+  const w = where(p);
+  return { x: w.x - L.shirt * 0.36, y: w.y - L.shirt * 0.16 };
+}
+
+function armband(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.35);
+  ctx.fillStyle = "#f97316";
+  ctx.strokeStyle = "#fff7ed";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(-11, -6, 22, 12, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#fff7ed";
+  ctx.font = "900 9px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("C", 0, 0.5);
+  ctx.restore();
+}
+
+function render(dt) {
+  ctx.clearRect(0, 0, W, H);
+  if (!L.pw) return;
+  field();
+  if (game.screen === "start") return;
+  for (const p of game.players) {
+    if (p.out && !p.onPitch && game.round === 2) continue; // gone for good
+    if (game.drag && game.drag.p === p) continue;
+    const w = where(p);
+    shirt(p.n, p.keeper, w.x, w.y, L.shirt, p.out && !p.onPitch);
+  }
+  for (const hurt of game.injured) {
+    // Walking off, fading.
+    hurt.t = Math.min(1, hurt.t + dt * 0.8);
+    if (hurt.t >= 1) continue;
+    const x = L.px + hurt.x * L.pw + (hurt.x < 0.5 ? -1 : 1) * hurt.t * L.pw * 0.4;
+    ctx.save();
+    ctx.globalAlpha = 1 - hurt.t;
+    shirt(hurt.n, false, x, L.py + hurt.y * L.ph, L.shirt, false);
+    ctx.restore();
+  }
+  const d = game.drag;
+  if (d && d.p) shirt(d.p.n, d.p.keeper, d.x, d.y - d.lift, L.shirt * 1.12, false);
+  if (d && d.band) armband(d.x, d.y);
+  else if (game.captain && player(game.captain).onPitch) {
+    const b = bandOn(player(game.captain));
+    armband(b.x, b.y);
+  } else if (game.round < 2) {
+    const h = bandHome();
+    armband(h.x, h.y);
+  }
+}
+
+let last = 0;
+function frame(now) {
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+  last = now;
+  render(dt);
+  requestAnimationFrame(frame);
+}
+
+// --- Wiring ----------------------------------------------------------------------------
+
+canvas.addEventListener("pointerdown", onDown);
+canvas.addEventListener("pointermove", onMove);
+canvas.addEventListener("pointerup", onUp);
+canvas.addEventListener("pointercancel", () => { game.drag = null; });
+document.getElementById("check").addEventListener("click", () => {
+  if (game.busy || game.screen !== "playing") return;
+  if (game.round === 0) checkLineUp();
+  else if (game.round === 1) checkSub();
+});
+document.getElementById("yes").addEventListener("click", () => answer(true));
+document.getElementById("no").addEventListener("click", () => answer(false));
+document.getElementById("begin").addEventListener("click", begin);
+document.getElementById("replay").addEventListener("click", begin);
+document.getElementById("again").addEventListener("click", begin);
+document.getElementById("sound").addEventListener("click", (event) => {
+  sound.on = !sound.on;
+  const button = event.currentTarget;
+  button.setAttribute("aria-pressed", String(sound.on));
+  button.setAttribute("aria-label", sound.on ? "Изключи звука" : "Включи звука");
+  document.getElementById("sound-on").style.display = sound.on ? "" : "none";
+  document.getElementById("sound-off").style.display = sound.on ? "none" : "";
+});
+window.addEventListener("resize", layout);
+
+game.players = squad();
+layout();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
