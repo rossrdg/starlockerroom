@@ -11,6 +11,7 @@ everything here has passed. One broken file means nothing is loaded.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import tomllib
 from collections.abc import Sequence
@@ -136,12 +137,32 @@ class ParsedRule:
     review: ParsedReview
 
 
+@dataclass(frozen=True)
+class ParsedGame:
+    """One football game (slice 9): its card in games.toml and its one HTML file."""
+
+    content_id: str
+    name: str
+    description: str
+    #: Unlocked when the child has started this many days, like a sticker.
+    day: int
+    #: The rule of the week it goes with; None: a game of its own.
+    rule: int | None
+    position: int
+    #: SHA-256 of the HTML file, as it stands now.
+    file_hash: str
+    checked_by: str = ""
+    checked_on: date | None = None
+    checked_hash: str = ""
+
+
 @dataclass
 class ParsedContent:
     days: list[ParsedDay] = field(default_factory=list)
     habits: list[ParsedHabit] = field(default_factory=list)
     activities: list[ParsedActivity] = field(default_factory=list)
     rules: list[ParsedRule] = field(default_factory=list)
+    games: list[ParsedGame] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -539,6 +560,163 @@ def _check_rules(rules: list[ParsedRule], season_days: int | None, collector: Co
 
 
 # ---------------------------------------------------------------------------
+# Football games (slice 9)
+# ---------------------------------------------------------------------------
+
+GAME_ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+GAME_KEYS = {"id", "name", "description", "day", "rule", "checked_by", "checked_on", "checked_hash"}
+
+#: A game is one self-contained HTML file, at most this big (decisions.md, slice 9).
+GAME_MAX_BYTES = 400 * 1024
+
+#: The one address a game may hold: the SVG namespace, which is a name, not a
+#: place - nothing is ever fetched from it.
+SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+
+#: What a game file must not contain, with the reason shown to the editor. A
+#: game is AI-written code that runs next to a child's session, so it reaches
+#: nothing outside its own file: no address, no network, no storage, no
+#: cookies, no other document. The page's CSP and the sandbox stop the same
+#: things in the browser; this stops them before they are merged.
+GAME_FORBIDDEN = (
+    (re.compile(r"(?i)\bhttps?://"), "an address (http/https) - everything must be in the file"),
+    (re.compile(r"""(?i)(?:src|href|action)\s*=\s*["']?//"""), "an address starting with //"),
+    (re.compile(r"""(?i)url\(\s*["']?//"""), "an address starting with // in CSS"),
+    (re.compile(r"(?i)@import"), "@import - the CSS must be in the file"),
+    (re.compile(r"(?i)<script[^>]*\bsrc\s*="), "a script loaded from another file"),
+    (
+        re.compile(r"(?i)<(?:link|iframe|frame|object|embed|base|form)\b"),
+        "a tag that loads or sends",
+    ),
+    (re.compile(r"(?i)http-equiv"), "a meta http-equiv"),
+    (re.compile(r"\bfetch\s*\("), "fetch() - a game sends and loads nothing"),
+    (re.compile(r"\bXMLHttpRequest\b"), "XMLHttpRequest - a game sends and loads nothing"),
+    (re.compile(r"\bWebSocket\b"), "WebSocket - a game sends and loads nothing"),
+    (re.compile(r"\bEventSource\b"), "EventSource - a game sends and loads nothing"),
+    (re.compile(r"\bsendBeacon\b"), "sendBeacon - a game sends nothing"),
+    (re.compile(r"\bRTCPeerConnection\b"), "RTCPeerConnection - a game sends nothing"),
+    (
+        re.compile(r"\b(?:localStorage|sessionStorage|indexedDB)\b"),
+        "storage - a game keeps nothing",
+    ),
+    (re.compile(r"(?i)\bcookie"), "cookies - a game keeps nothing"),
+    (re.compile(r"\b(?:importScripts|Worker|SharedWorker|serviceWorker)\b"), "a worker"),
+    (re.compile(r"\bwindow\.open\b|\b(?:top|parent|opener)\s*\."), "another window"),
+)
+
+
+def game_file_problems(text: str, size: int) -> list[str]:
+    """Why a game file may not be served - empty when it may."""
+    problems: list[str] = []
+    if size > GAME_MAX_BYTES:
+        problems.append(f"is {size // 1024} KB; a game is at most {GAME_MAX_BYTES // 1024} KB")
+    plain = text.replace(SVG_NAMESPACE, "")
+    for pattern, why in GAME_FORBIDDEN:
+        found = pattern.search(plain)
+        if found:
+            line = plain.count("\n", 0, found.start()) + 1
+            problems.append(f"line {line}: {why}")
+    if EMOJI.search(text):
+        line = text.count("\n", 0, EMOJI.search(text).start()) + 1
+        problems.append(f"line {line}: an emoji - pictures are drawn, not typed")
+    return problems
+
+
+def _parse_games(
+    path: Path,
+    games_dir: Path,
+    rule_numbers: set[int],
+    season_days: int | None,
+    collector: Collector,
+) -> list[ParsedGame]:
+    """games.toml and the files beside it. No games.toml: no games."""
+    if not path.is_file():
+        return []
+    data = _load_toml(path, collector)
+    if data is None:
+        return []
+    raw_games = data.get("game", [])
+    if not isinstance(raw_games, list):
+        collector.add(path, "game must be a list of [[game]]")
+        return []
+
+    games: list[ParsedGame] = []
+    seen_ids: set[str] = set()
+    seen_days: dict[int, str] = {}
+    for position, raw in enumerate(raw_games, start=1):
+        if not isinstance(raw, dict):
+            collector.add(path, f"game {position} must be a table")
+            continue
+        content_id = collector.text(path, raw, "id")
+        name = content_id or f"game {position}"
+        if content_id and not GAME_ID.match(content_id):
+            collector.add(path, f"{name}: id is lower-case words joined by -, like penalties")
+        if content_id in seen_ids:
+            collector.add(path, f"game id {content_id} is used twice")
+        seen_ids.add(content_id)
+        stray = set(raw) - GAME_KEYS
+        if stray:
+            collector.add(path, f"{name}: keys that do not belong: {', '.join(sorted(stray))}")
+
+        day = collector.whole_number(path, raw, "day")
+        if day and season_days is not None and day > season_days:
+            collector.add(path, f"{name}: day {day} is after the season ({season_days} days)")
+        if day in seen_days:
+            collector.add(path, f"{name}: day {day} already unlocks {seen_days[day]}")
+        elif day:
+            seen_days[day] = name
+
+        rule: int | None = None
+        if "rule" in raw:
+            rule = collector.whole_number(path, raw, "rule") or None
+            if rule is not None and rule not in rule_numbers:
+                collector.add(path, f"{name}: there is no rule {rule}")
+
+        file_hash = ""
+        file = games_dir / f"{content_id}.html"
+        if content_id and not file.is_file():
+            collector.add(
+                path, f"{name}: the game file {file.name} is missing in {games_dir.name}/"
+            )
+        elif content_id:
+            body = file.read_bytes()
+            for problem in game_file_problems(body.decode("utf-8", errors="replace"), len(body)):
+                collector.add(file, problem)
+            file_hash = hashlib.sha256(body).hexdigest()
+
+        checked_by = str(raw.get("checked_by", "") or "").strip()
+        checked_hash = str(raw.get("checked_hash", "") or "").strip()
+        raw_on = raw.get("checked_on", "")
+        checked_on: date | None = raw_on if isinstance(raw_on, date) else None
+        if isinstance(raw_on, str) and raw_on.strip():
+            try:
+                checked_on = date.fromisoformat(raw_on.strip())
+            except ValueError:
+                collector.add(path, f"{name}: checked_on must be a date like 2026-12-21")
+        if checked_hash and len(checked_hash) != 64:
+            collector.add(path, f"{name}: checked_hash is not a sha256 digest")
+
+        games.append(
+            ParsedGame(
+                content_id=content_id,
+                name=collector.text(path, raw, "name"),
+                description=collector.text(path, raw, "description"),
+                day=day,
+                rule=rule,
+                position=position,
+                file_hash=file_hash,
+                checked_by=checked_by,
+                checked_on=checked_on,
+                checked_hash=checked_hash,
+            )
+        )
+    for file in sorted(games_dir.glob("*.html")) if games_dir.is_dir() else []:
+        if file.stem not in seen_ids:
+            collector.add(file, "a game file without a [[game]] in games.toml")
+    return games
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
@@ -585,6 +763,14 @@ def read_content(
         if rule is not None:
             parsed.rules.append(rule)
     _check_rules(parsed.rules, season_days, collector)
+
+    parsed.games = _parse_games(
+        content_dir / "games.toml",
+        content_dir / "games",
+        {rule.number for rule in parsed.rules},
+        season_days,
+        collector,
+    )
 
     _check_across_files(parsed, collector)
 

@@ -15,6 +15,7 @@ from apps.content.models import (
     Day,
     DefaultLayer,
     Figure,
+    Game,
     Habit,
     Hero,
     QuizOption,
@@ -136,3 +137,12 @@ class DefaultLayerAdmin(ReadOnlyAdmin):
     @admin.display(boolean=True, description="картинката е проверена")
     def art_checked(self, obj: DefaultLayer) -> bool:
         return obj.art_is_checked
+
+
+@admin.register(Game)
+class GameAdmin(ReadOnlyAdmin):
+    list_display = ("content_id", "name", "day", "rule", "checked")
+
+    @admin.display(boolean=True, description="проверена")
+    def checked(self, obj: Game) -> bool:
+        return obj.is_checked

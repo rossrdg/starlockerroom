@@ -14,7 +14,7 @@ from typing import Any
 from apps.accounts.child_data import Section
 from apps.accounts.models import Child
 from apps.content.models import Reward
-from apps.locker import services
+from apps.locker import games, services
 from apps.locker.models import Locker
 
 CHOICES = ("hero", *services.SLOTS)
@@ -30,6 +30,7 @@ def summary(child: Child, now: dt.datetime) -> dict[str, Any]:
         "stickers_total": stickers_total,
         "items": items,
         "items_total": items_total,
+        **games.summary(child, now),
     }
 
 

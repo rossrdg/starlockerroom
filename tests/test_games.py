@@ -1,0 +1,434 @@
+"""Slice 9a, behaviours 92-102: "Футболни игри" - the frame, the checks, the penalties.
+
+The games are read from the real data/content. Tests that sign a game off or
+break a file work on a copy of data/content in a temporary folder - the real
+files are never touched.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import shutil
+from io import StringIO
+from pathlib import Path
+
+import pytest
+from django.core.management import call_command
+from django.test import Client
+from django.urls import reverse
+
+from apps.content.loading import (
+    EMOJI,
+    GAME_MAX_BYTES,
+    ContentError,
+    game_file_problems,
+    read_content,
+)
+from apps.content.models import Game
+from apps.content.services import load_content
+from apps.locker import games
+from apps.progress.models import Action
+from tests.conftest import GOOD_PASSWORD
+
+pytestmark = pytest.mark.django_db
+
+ROOT = Path(__file__).resolve().parent.parent
+REAL_CONTENT = ROOT / "data" / "content"
+PENALTIES = REAL_CONTENT / "games" / "penalties.html"
+
+
+# --- Fixtures and helpers --------------------------------------------------------------
+
+
+@pytest.fixture
+def content(settings) -> None:
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    load_content()
+
+
+@pytest.fixture
+def kid(child_and_code, clock) -> Client:
+    child, code = child_and_code
+    browser = Client()
+    browser.post(reverse("accounts:child-enter", args=[child.link_token]), {"code": code})
+    return browser
+
+
+@pytest.fixture
+def copy(settings, tmp_path: Path) -> Path:
+    """A copy of data/content to sign and break; the app reads the copy."""
+    target = tmp_path / "content"
+    shutil.copytree(REAL_CONTENT, target)
+    settings.CONTENT_DIR = target
+    settings.CONTENT_DAYS_DIR = target / "days"
+    return target
+
+
+def play_page(kid: Client) -> str:
+    return kid.get(reverse("progress:play")).content.decode()
+
+
+def line(kid: Client) -> str:
+    found = re.search(r"Футболни игри</a>\s*·\s*(\d+ от \d+)", play_page(kid))
+    return found[1] if found else ""
+
+
+def read_story(kid: Client, clock, day: int) -> None:
+    progress = kid.get(reverse("progress:play")).context["progress"]
+    assert progress.today.day_number == day
+    kid.post(reverse("progress:story"), {"day": day})
+
+
+def play_to(kid: Client, clock, number: int) -> None:
+    """Read the story of every day up to ``number``, one calendar day each."""
+    for day in range(1, number + 1):
+        read_story(kid, clock, day)
+        if day < number:
+            clock.advance(days=1)
+
+
+def frame_url() -> str:
+    return reverse("locker:game-frame", args=["penalties"])
+
+
+def game_url() -> str:
+    return reverse("locker:game", args=["penalties"])
+
+
+def sign_in_database(game: Game) -> None:
+    """Sign off in the test database only - the files are never touched."""
+    game.checked_by = "test"
+    game.checked_on = dt.date(2026, 12, 21)
+    game.checked_hash = game.current_hash
+    game.save()
+
+
+GAMES_TOML = """
+[[game]]
+id = "{id}"
+name = "Игра"
+description = "Описание."
+day = {day}
+checked_by = ""
+checked_on = ""
+checked_hash = ""
+"""
+
+
+def write_game(folder: Path, content_id: str, html: str) -> None:
+    (folder / "games").mkdir(exist_ok=True)
+    (folder / "games" / f"{content_id}.html").write_text(html, encoding="utf-8")
+
+
+def problems_of(folder: Path) -> list[str]:
+    from django.conf import settings
+
+    game = settings.GAME
+    with pytest.raises(ContentError) as caught:
+        read_content(folder, game["training"]["skills"], game["season"]["days"])
+    return caught.value.problems
+
+
+# --- 92-93: the line on /play/ follows the days started ---------------------------------
+
+
+def test_92_the_game_opens_with_the_story_of_its_day(content, kid, clock) -> None:
+    play_to(kid, clock, 5)
+    assert line(kid) == "0 от 1"
+    clock.advance(days=1)
+    assert line(kid) == "0 от 1"  # day 6 is open, its story not read yet
+    read_story(kid, clock, 6)
+    assert line(kid) == "1 от 1"
+
+
+def test_93_a_week_away_only_puts_the_game_off(content, kid, clock) -> None:
+    play_to(kid, clock, 5)
+    clock.advance(days=8)
+    assert line(kid) == "0 от 1"
+    read_story(kid, clock, 6)
+    assert line(kid) == "1 от 1"
+
+
+def test_92_no_games_no_line(settings, kid, clock, copy) -> None:
+    (copy / "games.toml").unlink()
+    shutil.rmtree(copy / "games")
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    load_content()
+    assert "Футболни игри" not in play_page(kid)
+
+
+# --- 94: a locked game shows its name and day; its pages are 404 -----------------------
+
+
+def test_94_a_locked_game_is_named_with_its_day_and_cannot_be_opened(content, kid, clock) -> None:
+    page = kid.get(reverse("locker:games")).content.decode()
+    assert "Дузпи · отключва се на ден 6" in page
+    assert game_url() not in page
+    assert kid.get(game_url()).status_code == 404
+    assert kid.get(frame_url()).status_code == 404
+    for unknown in ("nobody", "penalties-2"):
+        assert kid.get(reverse("locker:game", args=[unknown])).status_code == 404
+        assert kid.get(reverse("locker:game-frame", args=[unknown])).status_code == 404
+
+
+def test_94_without_a_child_every_game_page_sends_to_play(client, content) -> None:
+    for url in (reverse("locker:games"), game_url(), frame_url()):
+        response = client.get(url)
+        assert response.status_code == 302
+        assert response["Location"] == reverse("progress:play")
+
+
+# --- 95: the open game: the whole screen, "Затвори", a sandboxed frame ------------------
+
+
+def test_95_an_open_game_fills_the_screen_in_a_sandbox(content, kid, clock) -> None:
+    play_to(kid, clock, 6)
+    listing = kid.get(reverse("locker:games")).content.decode()
+    assert f'href="{game_url()}"' in listing
+
+    response = kid.get(game_url())
+    assert response.status_code == 200
+    page = response.content.decode()
+    frame = re.search(r"<iframe[^>]*>", page, re.S)[0]
+    assert 'sandbox="allow-scripts"' in frame
+    assert "allow-same-origin" not in page
+    assert f'src="{frame_url()}"' in frame
+    assert re.search(rf'<a href="{reverse("progress:play")}">Затвори</a>', page)
+    assert response["Content-Security-Policy"] == games.PAGE_CSP
+    assert "<script" not in page  # the page around the game runs nothing
+
+
+def test_95_the_frame_is_the_file_under_its_own_csp(content, kid, clock) -> None:
+    play_to(kid, clock, 6)
+    response = kid.get(frame_url())
+    assert response.status_code == 200
+    assert response.content == PENALTIES.read_bytes()
+    assert response["Content-Type"] == "text/html; charset=utf-8"
+    csp = response["Content-Security-Policy"]
+    assert csp.startswith("sandbox allow-scripts;")
+    assert "allow-same-origin" not in csp
+    for directive in ("default-src 'none'", "connect-src 'none'", "frame-ancestors 'self'"):
+        assert directive in csp
+    assert response["X-Frame-Options"] == "SAMEORIGIN"
+    assert response["Referrer-Policy"] == "no-referrer"
+    # Every other page still may not be framed at all.
+    assert kid.get(reverse("progress:play"))["X-Frame-Options"] == "DENY"
+
+
+def test_95_a_game_whose_file_is_gone_is_404(copy, settings, kid, clock) -> None:
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    load_content()
+    play_to(kid, clock, 6)
+    (copy / "games" / "penalties.html").unlink()
+    assert kid.get(frame_url()).status_code == 404
+
+
+def test_95_the_game_is_not_in_static(content) -> None:
+    """Served only by the app, under the CSP, to a child who has it open."""
+    assert not list((ROOT / "static").rglob("*.html"))
+
+
+# --- 96: a game gives nothing and keeps nothing -----------------------------------------
+
+
+def test_96_playing_gives_nothing_and_stores_nothing(content, kid, clock, child_and_code) -> None:
+    child = child_and_code[0]
+    play_to(kid, clock, 6)
+    before = list(Action.objects.filter(child=child).values_list("kind", "xp"))
+    for _ in range(3):
+        kid.get(game_url())
+        kid.get(frame_url())
+    assert list(Action.objects.filter(child=child).values_list("kind", "xp")) == before
+    assert kid.post(game_url()).status_code == 405
+    assert kid.post(frame_url()).status_code == 405
+
+
+# --- 97: what a game file may not hold --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        '<script src="game.js"></script>',
+        '<img src="https://example.com/a.png">',
+        '<img src="//example.com/a.png">',
+        "<style>@import 'x.css';</style>",
+        "<style>body { background: url(//example.com/a.png); }</style>",
+        '<link rel="stylesheet" href="a.css">',
+        '<iframe src="a.html"></iframe>',
+        '<meta http-equiv="refresh" content="0">',
+        "<script>fetch('/play/');</script>",
+        "<script>new XMLHttpRequest();</script>",
+        "<script>new WebSocket('wss://x');</script>",
+        "<script>localStorage.setItem('a', 1);</script>",
+        "<script>sessionStorage.a = 1;</script>",
+        "<script>indexedDB.open('a');</script>",
+        "<script>document.cookie = 'a=1';</script>",
+        "<script>navigator.sendBeacon('/a');</script>",
+        "<script>window.open('/a');</script>",
+        "<script>parent.postMessage('a', '*');</script>",
+        "<p>Гол \u26bd</p>",
+    ],
+)
+def test_97_a_game_may_not_reach_out_or_keep_anything(snippet: str) -> None:
+    html = f"<!doctype html><html><body>{snippet}</body></html>"
+    assert game_file_problems(html, len(html.encode())) != []
+
+
+def test_97_a_game_has_a_size_limit_and_may_name_the_svg_namespace() -> None:
+    svg = '<script>document.createElementNS("http://www.w3.org/2000/svg", "svg");</script>'
+    assert game_file_problems(svg, len(svg)) == []
+    assert game_file_problems(svg, GAME_MAX_BYTES + 1) != []
+
+
+def test_97_load_content_refuses_a_bad_game_file(copy) -> None:
+    write_game(copy, "penalties", "<script>fetch('/x')</script>")
+    problems = problems_of(copy)
+    assert any("penalties.html" in p and "fetch()" in p for p in problems)
+
+
+# --- 98: only the owner's check shows a game; any change undoes it ----------------------
+
+
+def test_98_an_unchecked_game_is_nowhere(settings, kid, clock) -> None:
+    settings.SERVE_UNVERIFIED_CONTENT = True
+    load_content()
+    play_to(kid, clock, 6)
+    settings.SERVE_UNVERIFIED_CONTENT = False
+    assert not Game.objects.get().is_checked
+    assert "Футболни игри" not in play_page(kid)
+    assert kid.get(game_url()).status_code == 404
+    assert kid.get(frame_url()).status_code == 404
+    sign_in_database(Game.objects.get())
+    assert line(kid) == "1 от 1"
+    assert kid.get(frame_url()).status_code == 200
+
+
+def test_98_check_game_signs_the_card_and_the_file(copy, settings, clock) -> None:
+    load_content()
+    before = (copy / "games.toml").read_text(encoding="utf-8")
+    call_command("check_game", "penalties", "--by", "Росен", stdout=StringIO())
+    after = (copy / "games.toml").read_text(encoding="utf-8")
+    changed = [
+        (a, b) for a, b in zip(before.splitlines(), after.splitlines(), strict=True) if a != b
+    ]
+    assert [b.split(" = ")[0] for _a, b in changed] == ["checked_by", "checked_on", "checked_hash"]
+    game = Game.objects.get(content_id="penalties")
+    assert game.checked_by == "Росен"
+    assert game.is_checked
+
+    file = copy / "games" / "penalties.html"
+    file.write_bytes(file.read_bytes() + b" ")
+    assert not Game.objects.get(content_id="penalties").is_checked
+
+    file.write_bytes(file.read_bytes()[:-1])
+    assert Game.objects.get(content_id="penalties").is_checked
+    text = after.replace('name = "Дузпи"', 'name = "Дузпи!"')
+    (copy / "games.toml").write_text(text, encoding="utf-8")
+    load_content()
+    assert not Game.objects.get(content_id="penalties").is_checked
+
+
+def test_98_check_game_refuses_what_is_not_there(copy) -> None:
+    from django.core.management.base import CommandError
+
+    with pytest.raises(CommandError):
+        call_command("check_game", "nobody", "--by", "Росен")
+    with pytest.raises(CommandError):
+        call_command("check_game", "penalties", "--by", " ")
+
+
+def test_98_check_game_stops_on_broken_files_and_touches_only_its_lines(copy) -> None:
+    from django.core.management.base import CommandError
+
+    from apps.content.management.commands.check_game import write_check
+
+    values = {"checked_by": "Р", "checked_on": "2026-12-21", "checked_hash": "a" * 64}
+    with pytest.raises(CommandError, match="Не намирам"):
+        write_check('[[game]]\nid = "a"\n', "b", values)
+    with pytest.raises(CommandError, match="липсват"):
+        write_check('[[game]]\nid = "a"\nchecked_by = ""\n[[game]]\nid = "b"\n', "a", values)
+    write_game(copy, "penalties", "<script>fetch('/x')</script>")
+    with pytest.raises(CommandError, match="Поправи"):
+        call_command("check_game", "penalties", "--by", "Росен", stderr=StringIO())
+
+
+def test_98_nothing_but_the_owner_calls_check_game() -> None:
+    deny = (ROOT / ".claude" / "settings.json").read_text(encoding="utf-8")
+    assert "Bash(*check_game*)" in deny
+    call = re.compile(r"""["']check_game["']""")
+    offenders = []
+    for folder in ("apps", "config", "scripts", ".github", ".claude"):
+        for path in sorted((ROOT / folder).rglob("*")):
+            if not path.is_file() or path.suffix not in {".py", ".yml", ".yaml", ".json", ".toml"}:
+                continue
+            if path.name == "check_game.py":
+                continue
+            if call.search(path.read_text(encoding="utf-8", errors="replace")):
+                offenders.append(str(path.relative_to(ROOT)))
+    assert offenders == []
+
+
+# --- 99: games.toml is refused whole when anything in it is wrong -----------------------
+
+
+def test_99_games_toml_is_checked(copy) -> None:
+    write_game(copy, "second", "<p>игра</p>")
+    write_game(copy, "Bad_Id", "<p>игра</p>")
+    write_game(copy, "stray", "<p>без запис</p>")
+    (copy / "games.toml").write_text(
+        GAMES_TOML.format(id="penalties", day=6)
+        + GAMES_TOML.format(id="second", day=6)
+        + GAMES_TOML.format(id="penalties", day=7)
+        + GAMES_TOML.format(id="Bad_Id", day=8)
+        + GAMES_TOML.format(id="missing", day=9)
+        + GAMES_TOML.format(id="late", day=31).replace('id = "late"', 'id = "late"\nrule = 9')
+        + '\n[[game]]\nid = "extra"\nname = "Игра"\ndescription = "Д."\nday = 12\nxp = 5\n',
+        encoding="utf-8",
+    )
+    text = "\n".join(problems_of(copy))
+    assert "second: day 6 already unlocks penalties" in text
+    assert "game id penalties is used twice" in text
+    assert "Bad_Id: id is lower-case words" in text
+    assert "missing: the game file missing.html is missing" in text
+    assert "late: day 31 is after the season" in text
+    assert "late: there is no rule 9" in text
+    assert "extra: keys that do not belong: xp" in text
+    assert "stray.html: a game file without a [[game]]" in text
+
+
+def test_99_the_real_games_load(content) -> None:
+    game = Game.objects.get(content_id="penalties")
+    assert (game.day, game.rule, game.name) == (6, 1, "Дузпи")
+
+
+# --- 100: the parent sees how many are open ---------------------------------------------
+
+
+def test_100_the_parent_sees_the_games_on_the_dashboard(content, kid, clock) -> None:
+    play_to(kid, clock, 6)
+    parent = Client()
+    parent.post(
+        reverse("accounts:login"), {"email": "parent@example.com", "password": GOOD_PASSWORD}
+    )
+    page = parent.get(reverse("accounts:dashboard")).content.decode()
+    assert "Футболни игри: 1 от 1" in page
+
+
+# --- 101: the penalties, rewritten for the app ------------------------------------------
+
+
+def test_101_the_penalties_carry_nothing_of_the_old_prototype() -> None:
+    text = PENALTIES.read_text(encoding="utf-8")
+    assert game_file_problems(text, len(text.encode())) == []
+    assert not EMOJI.search(text)
+    for gone in ("XP", "FIN", "PlayerFootage", "PLAYERFOOTAGE", "U14", "стикер", "user-scalable"):
+        assert gone not in text
+    assert re.search(r"const sound = \{\s*on: false,", text)  # silent until switched on
+
+
+def test_101_the_penalties_wait_for_the_whistle() -> None:
+    text = PENALTIES.read_text(encoding="utf-8")
+    assert "Без сигнал на съдията дузпата се бие отново." in text
+    assert "Знаеше ли?" in text

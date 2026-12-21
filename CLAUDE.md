@@ -11,7 +11,7 @@
 Седмичните клипове отпаднаха (19 декември 2026); следобедът е „Днес
 тренирах“ (парче 8б) и правило на седмицата по IFAB (8в; `docs/decisions.md`).
 XP, нива, стрийк, карта на играча с шест показателя, съблекалня с герой,
-аватар и стикери (малките игри — отделно парче, след пилота). MVP = 30 дни
+аватар и стикери, четири футболни игри без точки (парче 9). MVP = 30 дни
 съдържание, пилот в една академия.
 
 ## Твърди правила (поуки от прототипа, всяка с автоматична преграда)
@@ -62,8 +62,8 @@ config/      settings, clock, зареждане и валидация на game
 apps/accounts   родител (User), деца, вход, съгласие, права и изтриване — независимо
 apps/content    дни, навици, дейности, правила, каталогът на наградите — не зависи от нищо
 apps/progress   /play/, XP, нива, стрийк, показатели, истории — зависи от content и accounts
-apps/locker     /play/locker/: герой, аватар, стикери  — зависи от progress
-data/        game.toml, rewards.toml, content/days, habits, training, rules, legal, nicknames.toml
+apps/locker     /play/locker/: герой, аватар, стикери; /play/games/: футболните игри — зависи от progress
+data/        game.toml, rewards.toml, content/days, habits, training, rules, games, legal, nicknames.toml
 scripts/     dev.py, githooks.py + hooks/, check_images.py, audit.py
 ```
 
@@ -83,6 +83,14 @@ XP, нива и стрийк са чисти функции в `apps/progress/ru
 редът под картата на `/play/` идват през `apps/progress/extensions.py`, а
 `locker` се записва и там, и в `child_data` (`apps/locker/apps.py`).
 
+Футболните игри (парче 9): описание в `data/content/games.toml`, всяка игра
+е един самостоятелен HTML файл в `data/content/games/<id>.html` (никога в
+`static/`). Отключват се с условието `days`, не дават нищо и нищо не пазят.
+Сервират се само от `apps/locker/views.py` в `<iframe sandbox="allow-scripts">`
+без `allow-same-origin`, под CSP от `apps/locker/games.py`. Какво не може да
+има в игра (адреси, мрежа, памет, бисквитки, емотикони, над 400 KB) проверява
+`load_content` - `apps/content/loading.py`, `game_file_problems`.
+
 ## Команди
 
 ```
@@ -95,7 +103,7 @@ uv run python scripts/check_images.py   # бюджети и формати в st
 uv run python scripts/audit.py          # уязвимости в uv.lock
 uv run --env-file .env python manage.py cleanup   # непотвърдени акаунти, стари опити, неактивност
 uv run --env-file .env python manage.py cleanup --dry-run   # само брои, нищо не праща и не трие
-uv run --env-file .env python manage.py load_content --check   # дни, навици и rewards.toml
+uv run --env-file .env python manage.py load_content --check   # дни, навици, правила, игри и rewards.toml
 uv run --env-file .env python scripts/art.py kit <id> --name "..." --level N hero-1=a.png hero-2=b.png
 uv run --env-file .env python scripts/art.py boots <id> obuvki.png --socks socks-blue.png   # разлика със сините чорапи
 uv run --env-file .env python scripts/art.py accessory <id> hero-1=a.png hero-2=b.png   # по слой за всеки герой
@@ -130,6 +138,12 @@ uv run --env-file .env python scripts/art.py rule rule-N mokap.png   # карт�
   `art_hash` в `data/rewards.toml` се попълват само от `manage.py check_art`,
   пуснат от собственика след `docs/art-checklist.md`. И двете команди са
   забранени за теб в `.claude/settings.json`; тест пази, че кодът не ги вика.
+- Да маркираш игра като проверена. `checked_by`, `checked_on` и
+  `checked_hash` в `data/content/games.toml` се попълват само от
+  `manage.py check_game`, пуснат от собственика, след като е изиграл играта.
+  Забранена за теб като другите две.
+- Игра с адрес, мрежа, памет, бисквитки или файл извън себе си; `allow-same-origin`
+  на рамката; игра в `static/`; XP или точки от игра.
 - Да слагаш заместители (временни картинки) в `static/`. Без картинка
   интерфейсът показва плочка с името.
 - Да измисляш факти в историите и въпросите. Съмнителен факт се
@@ -149,8 +163,8 @@ uv run --env-file .env python scripts/art.py rule rule-N mokap.png   # карт�
 ## Извън обхвата на MVP
 
 Плащания, социални функции, класации, качване от деца, офлайн service worker,
-AI анализ на видео, отборен и треньорски изглед, малките игри (отделно
-парче). Героите са два, отворени от първия ден; детето ги избира по
+AI анализ на видео, отборен и треньорски изглед, точки от футболните игри.
+Героите са два, отворени от първия ден; детето ги избира по
 картинката, без видими имена, и нищо не ги описва (парче 7).
 
 ## Определение за готово

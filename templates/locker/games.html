@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Футболни игри" %} · StarLockerRoom{% endblock %}
+
+{% block content %}
+  <p><a href="{% url 'progress:play' %}">{% translate "Към деня" %}</a></p>
+  <h1>{% translate "Футболни игри" %}</h1>
+  <p class="muted">{% blocktranslate with n=shelf.opened total=shelf.total %}Отворени {{ n }} от {{ total }}. Играй колкото искаш - игрите не дават точки.{% endblocktranslate %}</p>
+
+  <section class="panel">
+    <ul class="plain">
+      {% for entry in shelf.entries %}
+        {% if entry.unlocked %}
+          <li>
+            <a href="{% url 'locker:game' entry.game.content_id %}">{{ entry.game.name }}</a>
+            {% if not entry.game.is_checked %}<span class="badge warn">{% translate "непроверена" %}</span>{% endif %}
+            <br><span class="muted">{{ entry.game.description }}</span>
+          </li>
+        {% else %}
+          {# Locked: the name and the day - waiting for it is the reward (decisions.md, slice 9). #}
+          <li class="muted">{% blocktranslate with name=entry.game.name n=entry.game.day %}{{ name }} · отключва се на ден {{ n }}{% endblocktranslate %}</li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

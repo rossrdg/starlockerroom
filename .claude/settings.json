@@ -12,7 +12,8 @@
       "Bash(git remote *)",
       "Bash(gh *)",
       "Bash(*verify_content*)",
-      "Bash(*check_art*)"
+      "Bash(*check_art*)",
+      "Bash(*check_game*)"
     ],
     "ask": [
       "Bash(git commit *)",

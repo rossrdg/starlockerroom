@@ -45,6 +45,9 @@
         · {% blocktranslate with n=rules.opened total=rules.total %}{{ n }} от {{ total }}{% endblocktranslate %}
       </p>
     {% endif %}
+    {% for part in shelves %}
+      {% include part.template with data=part.data %}
+    {% endfor %}
   </div>
 
   {% with today=progress.today day=progress.day question=progress.question %}
