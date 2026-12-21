@@ -20,9 +20,9 @@ name = "Готов за мача"
 description = "Облечи играчите така, че съдията да ги пусне на терена - и вратаря в неговия цвят."
 day = 27
 rule = 4
-checked_by = ""
-checked_on = ""
-checked_hash = ""
+checked_by = "Rosen Gurgov"
+checked_on = "2026-12-21"
+checked_hash = "06fd614e83294349c9b61bb7cf63f86ca1060b2539c418bb9c07af53ab623e1f"
 
 [[game]]
 id = "line-up"
