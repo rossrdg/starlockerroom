@@ -13,11 +13,12 @@ from pathlib import Path
 from django.conf import settings
 from django.db import transaction
 
-from apps.content.loading import ContentError, ParsedContent, read_content
+from apps.content.loading import ContentError, ParsedContent, ParsedGame, read_content
 from apps.content.models import (
     Day,
     DefaultLayer,
     Figure,
+    Game,
     Habit,
     Hero,
     QuizOption,
@@ -27,6 +28,7 @@ from apps.content.models import (
     RulePoint,
     RuleQuestion,
     TrainingActivity,
+    game_hash,
 )
 from apps.content.rewards import ParsedRewards, RewardWarnings, read_rewards, warnings_for
 
@@ -37,6 +39,9 @@ class LoadReport:
     habits: int = 0
     activities: int = 0
     rules: int = 0
+    games: int = 0
+    #: Games not signed off by check_game, or changed since.
+    unchecked_games: int = 0
     heroes: int = 0
     items: int = 0
     stickers: int = 0
@@ -201,6 +206,34 @@ def _load_rules(parsed: ParsedContent) -> None:
     Rule.objects.exclude(content_id__in=seen).delete()
 
 
+def _unchecked(games: list[ParsedGame]) -> int:
+    return sum(
+        1
+        for g in games
+        if not (g.checked_by and g.checked_on)
+        or g.checked_hash != game_hash(g.name, g.description, g.day, g.rule, g.file_hash)
+    )
+
+
+def _load_games(parsed: ParsedContent) -> None:
+    """The football games (slice 9). Nothing refers to a game, so one may go."""
+    for game in parsed.games:
+        Game.objects.update_or_create(
+            content_id=game.content_id,
+            defaults={
+                "name": game.name,
+                "description": game.description,
+                "day": game.day,
+                "rule": game.rule,
+                "position": game.position,
+                "checked_by": game.checked_by,
+                "checked_on": game.checked_on,
+                "checked_hash": game.checked_hash,
+            },
+        )
+    Game.objects.exclude(content_id__in=[game.content_id for game in parsed.games]).delete()
+
+
 @transaction.atomic
 def load_content(content_dir: Path | None = None, rewards_path: Path | None = None) -> LoadReport:
     """Read the files and make the database match them."""
@@ -276,6 +309,10 @@ def load_content(content_dir: Path | None = None, rewards_path: Path | None = No
     _load_rules(parsed)
     report.rules = len(parsed.rules)
 
+    _load_games(parsed)
+    report.games = len(parsed.games)
+    report.unchecked_games = _unchecked(parsed.games)
+
     _load_rewards(catalogue, report)
     report.rewards = warnings_for(catalogue)
     return report
@@ -289,6 +326,8 @@ def check_content(content_dir: Path | None = None, rewards_path: Path | None = N
         habits=len(parsed.habits),
         activities=len(parsed.activities),
         rules=len(parsed.rules),
+        games=len(parsed.games),
+        unchecked_games=_unchecked(parsed.games),
         heroes=len(catalogue.heroes),
         items=len(catalogue.items),
         stickers=len(catalogue.stickers),
@@ -308,3 +347,11 @@ def rules_for_child() -> list[Rule]:
     if settings.SERVE_UNVERIFIED_CONTENT:
         return list(rules)
     return [rule for rule in rules if rule.is_verified]
+
+
+def games_for_child() -> list[Game]:
+    """Games a child may see: checked ones, or all while unverified content is served."""
+    games = list(Game.objects.order_by("day"))
+    if settings.SERVE_UNVERIFIED_CONTENT:
+        return games
+    return [game for game in games if game.is_checked]

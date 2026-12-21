@@ -1,0 +1,6 @@
+{% load i18n %}{% if data.total %}
+<p>
+  <a href="{% url 'locker:games' %}">{% translate "Футболни игри" %}</a>
+  · {% blocktranslate with n=data.opened total=data.total %}{{ n }} от {{ total }}{% endblocktranslate %}
+</p>
+{% endif %}

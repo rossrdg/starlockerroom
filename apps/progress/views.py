@@ -70,6 +70,14 @@ def play(request: HttpRequest) -> HttpResponse:
                 }
                 for extension in extensions.extensions()
             ],
+            "shelves": [
+                {
+                    "template": extension.shelf_template,
+                    "data": extension.shelf_context(request.child, now),
+                }
+                for extension in extensions.extensions()
+                if extension.shelf_template and extension.shelf_context is not None
+            ],
         },
     )
 

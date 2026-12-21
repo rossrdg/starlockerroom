@@ -449,3 +449,73 @@ class DefaultLayer(ArtCheckable):
 
     def __str__(self) -> str:
         return self.name
+
+
+# ---------------------------------------------------------------------------
+# Football games (slice 9)
+# ---------------------------------------------------------------------------
+
+
+class Game(models.Model):
+    """A football game: one self-contained HTML file, unlocked on a day of content.
+
+    No XP, no points, no stats: nothing in it is sent or kept (decisions.md,
+    "Футболни игри"). The owner signs a game off with ``manage.py check_game``
+    after playing it; ``checked_hash`` covers the card (name, description, day,
+    rule) and every byte of the file, so any change makes it unchecked.
+    """
+
+    content_id = models.CharField(max_length=40, unique=True)
+    name = models.CharField(max_length=60)
+    description = models.CharField(max_length=200)
+    #: Unlocked when the child has started this many days (the "days" condition).
+    day = models.PositiveSmallIntegerField(unique=True)
+    #: The rule of the week it goes with, if any.
+    rule = models.PositiveSmallIntegerField(null=True, blank=True)
+    position = models.PositiveSmallIntegerField()
+    checked_by = models.CharField(max_length=100, blank=True)
+    checked_on = models.DateField(null=True, blank=True)
+    checked_hash = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        ordering = ["day"]
+        verbose_name = "футболна игра"
+        verbose_name_plural = "футболни игри"
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def file_path(self) -> Path:
+        return Path(settings.CONTENT_DIR) / "games" / f"{self.content_id}.html"
+
+    def file_bytes(self) -> bytes | None:
+        try:
+            return self.file_path.read_bytes()
+        except OSError:
+            return None
+
+    def file_hash(self) -> str:
+        body = self.file_bytes()
+        return hashlib.sha256(body).hexdigest() if body is not None else ""
+
+    @property
+    def current_hash(self) -> str:
+        return game_hash(self.name, self.description, self.day, self.rule, self.file_hash())
+
+    @property
+    def is_checked(self) -> bool:
+        return bool(
+            self.checked_by
+            and self.checked_on
+            and self.checked_hash
+            and self.file_hash()
+            and self.checked_hash == self.current_hash
+        )
+
+
+def game_hash(name: str, description: str, day: int, rule: int | None, file_hash: str) -> str:
+    """What the owner signs: the card the child reads and the bytes of the game."""
+    return content_hash(
+        "\n".join([name, description, f"day {day}", f"rule {rule or ''}", f"file:{file_hash}"])
+    )

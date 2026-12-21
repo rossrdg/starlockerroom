@@ -28,6 +28,10 @@ class Extension:
     #: A block on /play/, under the card, and its context.
     play_template: str
     play_context: Callable[[Child, dt.datetime], Mapping[str, Any]]
+    #: A line in the panel with "Истории" and "Правила" on /play/ (slice 9:
+    #: "Футболни игри"), and its context. Empty: no line.
+    shelf_template: str = ""
+    shelf_context: Callable[[Child, dt.datetime], Mapping[str, Any]] | None = None
 
 
 _extensions: dict[str, Extension] = {}

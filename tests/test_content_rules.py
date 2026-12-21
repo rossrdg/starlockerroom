@@ -104,6 +104,9 @@ def test_73_the_question_days_of_a_week(first: int, last: int, days: set[int]) -
 
 def test_73_no_rule_at_all_is_fine(copy: Path) -> None:
     shutil.rmtree(copy / "rules")
+    # The games name their rule (slice 9); without the rules they go too.
+    (copy / "games.toml").unlink()
+    shutil.rmtree(copy / "games")
     assert read_content(copy, SKILLS, SEASON).rules == []
 
 

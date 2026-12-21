@@ -5,3 +5,6 @@
   · {% blocktranslate with n=summary.stickers total=summary.stickers_total %}стикери {{ n }} от {{ total }}{% endblocktranslate %}
   · {% blocktranslate with n=summary.items total=summary.items_total %}предмети {{ n }} от {{ total }}{% endblocktranslate %}
 </p>
+{% if summary.games_total %}
+  <p class="muted">{% blocktranslate with n=summary.games total=summary.games_total %}Футболни игри: {{ n }} от {{ total }}{% endblocktranslate %}</p>
+{% endif %}

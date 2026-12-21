@@ -42,10 +42,18 @@ class Command(BaseCommand):
         self.stdout.write(
             f"{verb}: {report.days} дни, {report.habits} навика, "
             f"{report.activities} дейности, {report.rules} правила, "
+            f"{report.games} игри, "
             f"{report.heroes} героя, {report.items} предмета, {report.stickers} стикера, "
             f"{report.figures} фигури."
         )
         self._reward_warnings(report)
+        if report.unchecked_games:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Игри: {report.unchecked_games} не са проверени (manage.py check_game). "
+                    "Дотогава детето не ги вижда."
+                )
+            )
 
     def _reward_warnings(self, report: Any) -> None:
         found = report.rewards
