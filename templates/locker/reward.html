@@ -1,0 +1,19 @@
+{% load i18n %}{# The new things in the window of /play/. A sticker carries its name on itself: here only for screen readers. #}
+{% for entry in data.items_new %}
+  <div class="reward item">
+    {% include "locker/avatar.html" with layers=entry.preview %}
+    <p>{% translate "Нов предмет" %}<br><strong>{{ entry.item.name }}</strong></p>
+  </div>
+{% endfor %}
+{% for entry in data.stickers %}
+  <div class="reward sticker">
+    {% if entry.picture.url %}
+      <img src="{{ entry.picture.url }}" alt="{{ entry.sticker.name }}" width="512" height="512">
+      {% if entry.picture.unchecked %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}
+    {% else %}
+      <span class="tile">{{ entry.sticker.name }}</span>
+    {% endif %}
+    <p>{% translate "Нов стикер" %}<br>{{ entry.sticker.description }}</p>
+  </div>
+{% endfor %}
+{% if data.items_new or data.stickers %}<p class="muted"><a href="{% url 'locker:locker' %}">{% translate "Към съблекалнята" %}</a></p>{% endif %}

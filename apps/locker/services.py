@@ -23,6 +23,7 @@ from apps.locker import rules
 from apps.locker.models import Locker
 from apps.locker.rules import Condition, Tally, Unlock
 from apps.progress import services as progress
+from apps.progress.extensions import News
 from apps.progress.rules import Record
 
 SLOTS = tuple(Reward.SLOTS)
@@ -70,14 +71,14 @@ def news(
     after: Sequence[Record],
     on: dt.date,
     available: Mapping[int, dt.date],
-) -> list[str]:
+) -> list[News]:
     rewards = catalogue()
     new = set(
         rules.newly_unlocked(
             _pairs(rewards), tally_of(before, on, available), tally_of(after, on, available)
         )
     )
-    return [phrase(reward) for reward in rewards if reward.content_id in new]
+    return [News(r.content_id, phrase(r)) for r in rewards if r.content_id in new]
 
 
 # --- Pictures ---------------------------------------------------------------------
@@ -257,15 +258,48 @@ def layers(hero: Hero | None, worn: Mapping[str, Reward]) -> list[Picture]:
 
 
 def play_context(child: Child, now: dt.datetime) -> dict[str, Any]:
-    """The line under the card on /play/."""
+    """The big hero on the card of /play/ and the line about the locker.
+
+    The background is apart from the rest: the hero "breathes", the pitch does not.
+    """
     state = standing(child, now)
     have, total = state.count(Reward.STICKER)
+    whole = layers(state.hero, state.worn)
+    behind = 1 if "background" in state.worn else 0
     return {
         "hero": state.hero,
         "heroes_offered": bool(offered_heroes()),
-        "layers": layers(state.hero, state.worn),
+        "background": whole[:behind],
+        "figure": whole[behind:],
+        "layers": whole,
         "stickers": have,
         "stickers_total": total,
+    }
+
+
+def reward_context(child: Child, now: dt.datetime, refs: Sequence[str]) -> dict[str, Any]:
+    """The new rewards in the window on /play/: the items on the hero, then the stickers.
+
+    Without a hero an item is shown alone - no boots standing on their own.
+    """
+    state = standing(child, now)
+    new = [reward for reward in state.rewards if reward.content_id in refs]
+    return {
+        "items_new": [
+            {
+                "item": reward,
+                "preview": try_on(state, reward.slot, reward)
+                if state.hero is not None
+                else [picture(reward)],
+            }
+            for reward in new
+            if reward.kind == Reward.ITEM
+        ],
+        "stickers": [
+            {"sticker": reward, "picture": picture(reward)}
+            for reward in new
+            if reward.kind == Reward.STICKER
+        ],
     }
 
 

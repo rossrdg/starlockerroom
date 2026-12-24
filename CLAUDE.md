@@ -79,8 +79,8 @@ XP, нива и стрийк са чисти функции в `apps/progress/ru
 пренасочва към `settings.CHILD_HOME_URL`, а таблото, „Данни“ и изтеглянето
 получават прогреса през регистъра `apps/accounts/child_data.py`, в който
 `progress` се записва от `AppConfig.ready()` (`apps/progress/parent.py`).
-По същия начин `progress` не импортира `locker`: новините след действие и
-редът под картата на `/play/` идват през `apps/progress/extensions.py`, а
+По същия начин `progress` не импортира `locker`: новините след действие,
+големият герой на картата и прозорецът с наградите на `/play/` идват през `apps/progress/extensions.py`, а
 `locker` се записва и там, и в `child_data` (`apps/locker/apps.py`).
 
 Футболните игри (парче 9): описание в `data/content/games.toml`, всяка игра

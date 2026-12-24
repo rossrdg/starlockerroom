@@ -112,8 +112,6 @@
     .avatar.small .tiles { padding: 4px; font-size: 0.65rem; }
     .avatar .tiles > span { background: var(--panel); border: 1px dashed var(--line); border-radius: 6px; padding: 2px 6px; }
     .avatar .unchecked { position: absolute; bottom: 4px; left: 4px; }
-    .locker-line { display: flex; gap: 12px; align-items: center; }
-    .locker-line p { margin: 0; }
     ul.choices { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
     ul.choices .check { align-items: center; }
     ul.choices li.locked { opacity: 0.55; }
@@ -154,12 +152,15 @@
     .lightbox .arrow { font-size: 2.5rem; line-height: 1; padding: 0 12px; color: var(--text); text-decoration: none; }
     ul.album .tile { display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; border: 1px dashed var(--line); background: var(--bg); font-size: 0.85rem; }
   </style>
+  {% block head %}{% endblock %}
 </head>
 <body>
   <main>
+    {% block messages %}
     {% for message in messages %}
       <p class="message">{{ message }}</p>
     {% endfor %}
+    {% endblock %}
     {% block content %}{% endblock %}
   </main>
 </body>

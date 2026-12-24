@@ -68,7 +68,7 @@ def post(kid: Client, name: str, **data) -> str:
     """POST an action, follow the redirect, return the page the child lands on."""
     response = kid.post(reverse(f"progress:{name}"), data)
     assert response.status_code == 302, response.status_code
-    assert response["Location"] == reverse("progress:play")
+    assert response["Location"] == reverse("progress:play") + "#next"  # behaviour 137
     return page(kid)
 
 
@@ -488,7 +488,7 @@ def test_19_20_the_first_session_reaches_level_2_even_with_a_wrong_answer(
     answer(kid, 1, right=False)
     html = report(kid)
     assert xp(child) == 32
-    assert "Ниво 2!" in html
+    assert '<p class="number">2</p>' in html  # the window with the rewards, behaviour 138
     progress = kid.get(reverse("progress:play")).context["progress"]
     assert progress.level.number == 2
     assert "Още 68 XP до ниво 3" in page(kid)
@@ -529,7 +529,9 @@ def test_8a_the_card_shows_six_numbers_nothing_locked(content, kid) -> None:
     assert all("locked" not in s for s in card)
     html = page(kid)
     assert "Отключва се" not in html
-    assert html.count("<strong>40</strong>") == 6
+    front, back = html.split('<div class="face back">')
+    assert front.count("<strong>40</strong>") == 6
+    assert back.count("<strong>40</strong>") == 6  # the same six on the back, behaviour 131
 
 
 def test_23_the_award_is_shown_once(content, kid) -> None:

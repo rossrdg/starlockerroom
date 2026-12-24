@@ -56,7 +56,7 @@ def test_link_and_right_code_let_the_child_in(child_and_code) -> None:
     response = enter(kid, child, code)
     assert response["Location"] == reverse("progress:play")
     page = kid.get(reverse("progress:play"))
-    assert f"Здравей, {child.nickname}" in page.content.decode()
+    assert f"<h1>{child.nickname}</h1>" in page.content.decode()  # the card, behaviour 130
 
 
 @pytest.mark.parametrize("shape", ["{a} {b}", "{a}{b}", "  {a} {b} "])
