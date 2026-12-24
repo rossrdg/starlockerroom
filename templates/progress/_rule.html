@@ -14,6 +14,12 @@
   </div>
 {% endif %}
 {{ rule.body|linebreaks }}
+{% if rule.has_animation %}
+  {# A document of its own with nothing allowed (apps/content/animations.py); it starts only when the child asks. #}
+  <div class="rule-animation">
+    <iframe src="{% url animation rule.number %}" sandbox="" referrerpolicy="no-referrer" loading="lazy" title="{% blocktranslate with title=rule.title %}Анимация: {{ title }}{% endblocktranslate %}"></iframe>
+  </div>
+{% endif %}
 <details class="legend"{% if not rule.has_image %} open{% endif %}>
   <summary>{% translate "Всички точки" %}</summary>
   <ol class="legend">

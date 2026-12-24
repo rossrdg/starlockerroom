@@ -14,4 +14,5 @@ urlpatterns = [
     path("play/stories/<int:number>/", views.stories_day, name="stories-day"),
     path("play/rules/", views.rules, name="rules"),
     path("play/rules/<int:number>/", views.rules_rule, name="rules-rule"),
+    path("play/rules/<int:number>/animation/", views.rules_animation, name="rules-animation"),
 ]
