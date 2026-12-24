@@ -1,0 +1,27 @@
+{% load i18n %}{# The player card: the hero and the numbers in front, what raises them on the back. A tap turns it - no JavaScript. #}
+<div class="player">
+  <input type="checkbox" id="flip" class="unseen" autocomplete="off" aria-label="{% translate "Обърни картата" %}">
+  <div class="flipper">
+    <div class="face front">
+      <div class="hero">
+        {% for part in extensions %}{% include part.template with data=part.data %}{% endfor %}
+        <p class="corner level"><span>{% translate "Ниво" %}</span> <strong>{{ progress.level.number }}</strong></p>
+        <p class="corner streak">{% blocktranslate with n=progress.streak %}Стрийк {{ n }}{% endblocktranslate %}</p>
+      </div>
+      <h1>{{ child.nickname }}</h1>
+      <ul class="stats">
+        {% for stat in card %}<li><strong>{{ stat.value }}</strong> <span>{{ stat.label }}</span></li>{% endfor %}
+      </ul>
+      <div class="shine" aria-hidden="true"></div>
+      <label for="flip" class="tap" aria-hidden="true"></label>
+    </div>
+    <div class="face back">
+      <h2>{% translate "Какво вдига числата" %}</h2>
+      <ul>
+        {% for stat in card %}<li><strong>{{ stat.value }}</strong> <span><b>{{ stat.label }}</b> {{ stat.source }}</span></li>{% endfor %}
+      </ul>
+      <label for="flip" class="tap" aria-hidden="true"></label>
+    </div>
+  </div>
+</div>
+<p class="muted hint">{% translate "Докосни картата, за да я обърнеш" %}</p>

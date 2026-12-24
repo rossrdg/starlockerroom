@@ -20,8 +20,11 @@ class LockerConfig(AppConfig):
             extensions.Extension(
                 name="locker",
                 news=services.news,
-                play_template="locker/play_line.html",
+                play_template="locker/play_hero.html",
                 play_context=services.play_context,
+                line_template="locker/play_line.html",
+                reward_template="locker/reward.html",
+                reward_context=services.reward_context,
                 shelf_template="locker/games_line.html",
                 shelf_context=games.line_context,
             )

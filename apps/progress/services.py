@@ -22,7 +22,7 @@ from apps.accounts.models import Child
 from apps.content.models import Day, Rule, TrainingActivity
 from apps.content.services import rules_for_child
 from apps.progress import extensions, rules
-from apps.progress.labels import STAT_LABELS
+from apps.progress.labels import STAT_LABELS, STAT_SOURCES
 from apps.progress.models import Action
 from apps.progress.rules import Kind, Record, Refusal
 from config import clock
@@ -202,7 +202,12 @@ def progress(child: Child, now: dt.datetime) -> Progress:
 def card(progress: Standing) -> list[dict]:
     """The six stats as the child and the parent see them: always six numbers."""
     return [
-        {"name": name, "label": STAT_LABELS[name], "value": value}
+        {
+            "name": name,
+            "label": STAT_LABELS[name],
+            "value": value,
+            "source": STAT_SOURCES[name],
+        }
         for name, value in progress.stats.items()
     ]
 
@@ -315,7 +320,7 @@ class Award:
     grown: dict[str, int] = field(default_factory=dict)
     rows: list[Action] = field(default_factory=list)
     #: What became new elsewhere because of this action - the locker (slice 7).
-    news: list[str] = field(default_factory=list)
+    news: list[extensions.News] = field(default_factory=list)
 
 
 class UnknownOption(ValueError):

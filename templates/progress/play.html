@@ -3,54 +3,35 @@
 
 {% block title %}StarLockerRoom{% endblock %}
 
+{% block head %}{% include "progress/_play_style.html" %}{% endblock %}
+
+{# The messages of an action stand by the next step (_next.html) or in the window (_rewards.html). #}
+{% block messages %}{% endblock %}
+
 {% block content %}
-  <h1>{% blocktranslate with name=child.nickname %}Здравей, {{ name }}{% endblocktranslate %}</h1>
+  {% if rewards %}{% include "progress/_rewards.html" %}{% endif %}
+
+  {% if not next %}{% include "progress/_next.html" %}{% endif %}
+  {% include "progress/_card.html" %}
+
   {% with level=progress.level %}
-    <p class="muted">
-      {% blocktranslate with n=level.number %}Ниво {{ n }}{% endblocktranslate %}
-      · {{ level.xp }} XP
-      · {% blocktranslate with n=progress.streak %}Стрийк {{ n }}{% endblocktranslate %}
-    </p>
     {% if level.next_at %}
       <progress class="xp" value="{{ level.xp }}" max="{{ level.next_at }}" aria-label="{% translate 'Към следващото ниво' %}"></progress>
-      <p class="muted">{% blocktranslate with xp=level.to_next n=level.number|add:1 %}Още {{ xp }} XP до ниво {{ n }}{% endblocktranslate %}</p>
+      <p class="muted">{{ level.xp }} XP · {% blocktranslate with xp=level.to_next n=level.number|add:1 %}Още {{ xp }} XP до ниво {{ n }}{% endblocktranslate %}</p>
     {% else %}
-      <p class="muted">{% translate "Най-високото ниво за сезона." %}</p>
+      <p class="muted">{{ level.xp }} XP · {% translate "Най-високото ниво за сезона." %}</p>
     {% endif %}
   {% endwith %}
 
-  <div class="panel">
-    <ul class="card">
-      {% for stat in card %}
-        <li>
-          <span>{{ stat.label }}</span>
-          <strong>{{ stat.value }}</strong>
-        </li>
-      {% endfor %}
-    </ul>
-  </div>
-
-  {% for part in extensions %}
-    {% include part.template with data=part.data %}
-  {% endfor %}
-
-  <div class="panel">
-    <p>
-      <a href="{% url 'progress:stories' %}">{% translate "Истории" %}</a>
-      · {% blocktranslate with n=stories.opened total=stories.total %}{{ n }} от {{ total }}{% endblocktranslate %}
-    </p>
-    {% if rules.total %}
-      <p>
-        <a href="{% url 'progress:rules' %}">{% translate "Правила" %}</a>
-        · {% blocktranslate with n=rules.opened total=rules.total %}{{ n }} от {{ total }}{% endblocktranslate %}
-      </p>
-    {% endif %}
-    {% for part in shelves %}
-      {% include part.template with data=part.data %}
-    {% endfor %}
-  </div>
-
   {% with today=progress.today day=progress.day question=progress.question %}
+    {% if day %}
+      <nav class="parts" aria-label="{% translate 'Днес' %}">
+        <a href="#morning" class="{% if today.started %}done{% elif next == 'story' %}now{% endif %}"{% if next == 'story' %} aria-current="step"{% endif %}>{% translate "Сутрин" %}<small>{% if today.started %}{% translate "Готово" %}{% else %}{% translate "История" %}{% endif %}</small></a>
+        <a href="#afternoon" class="{% if today.training_done %}done{% elif next == 'training' %}now{% endif %}"{% if next == 'training' %} aria-current="step"{% endif %}>{% translate "Следобед" %}<small>{% if today.training_done %}{% translate "Готово" %}{% else %}{% translate "Тренировка" %}{% endif %}</small></a>
+        <a href="#evening" class="{% if today.quiz_done %}done{% elif next == 'quiz' %}now{% endif %}"{% if next == 'quiz' %} aria-current="step"{% endif %}>{% translate "Вечер" %}<small>{% if today.quiz_done %}{% translate "Готово" %}{% else %}{% translate "Въпрос" %}{% endif %}</small></a>
+      </nav>
+    {% endif %}
+
     {% if today.screen == "season_over" %}
       <div class="panel">
         <h2>{% blocktranslate with n=progress.season %}Сезон {{ n }} завърши{% endblocktranslate %}</h2>
@@ -65,13 +46,15 @@
           <p>{% translate "Браво! Утре идва нов ден." %}</p>
         {% endif %}
       </div>
+      {% if next == "training" %}{% include "progress/_next.html" %}{% endif %}
       {% include "progress/_training.html" with form=training_form training_done=today.training_done %}
     {% else %}
       {% if day_done %}
         <p class="message">{% translate "Браво! Днешният ден е минат. Утре идва нов." %}</p>
       {% endif %}
 
-      <section class="panel story">
+      {% if next == "story" %}{% include "progress/_next.html" %}{% endif %}
+      <section class="panel story" id="morning">
         <p class="muted">{% blocktranslate with n=day.number %}Ден {{ n }} · Сутрин{% endblocktranslate %}</p>
         <h2>{{ day.title }}</h2>
         <p class="muted">{{ day.hero }}</p>
@@ -89,6 +72,8 @@
         {% endif %}
       </section>
 
+      {% if next == "training" %}{% include "progress/_next.html" %}{% endif %}
+      <div id="afternoon">
       {% if progress.rule %}
         <section class="panel">
           <p class="muted">{% translate "Следобед · Правило на седмицата" %}</p>
@@ -97,9 +82,11 @@
       {% endif %}
 
       {% include "progress/_training.html" with form=training_form training_done=today.training_done %}
+      </div>
 
+      {% if next == "quiz" %}{% include "progress/_next.html" %}{% endif %}
       {% if today.started %}
-        <section class="panel">
+        <section class="panel" id="evening">
           <p class="muted">{% translate "Вечер · Въпрос" %}</p>
           {% if question.rule %}<p class="muted">{% blocktranslate with title=question.rule.title %}За правилото на седмицата: {{ title }}{% endblocktranslate %}</p>{% endif %}
           <h2>{{ question.question }}</h2>
@@ -129,10 +116,16 @@
             </form>
           {% endif %}
         </section>
+      {% else %}
+        <section class="panel" id="evening">
+          <p class="muted">{% translate "Вечер" %}</p>
+          <p>{% translate "Въпросът се отваря, след като прочетеш историята." %}</p>
+        </section>
       {% endif %}
     {% endif %}
 
     {% if today.screen != "season_over" %}
+      {% if next == "habits" %}{% include "progress/_next.html" %}{% endif %}
       <section class="panel">
         <p class="muted">{% translate "Навици · по всяко време" %}</p>
         {% if today.habits_done %}
@@ -153,6 +146,23 @@
       </section>
     {% endif %}
   {% endwith %}
+
+  <div class="panel shelves">
+    {% for part in extensions %}{% include part.line with data=part.data %}{% endfor %}
+    <p>
+      <a href="{% url 'progress:stories' %}">{% translate "Истории" %}</a>
+      · {% blocktranslate with n=stories.opened total=stories.total %}{{ n }} от {{ total }}{% endblocktranslate %}
+    </p>
+    {% if rules.total %}
+      <p>
+        <a href="{% url 'progress:rules' %}">{% translate "Правила" %}</a>
+        · {% blocktranslate with n=rules.opened total=rules.total %}{{ n }} от {{ total }}{% endblocktranslate %}
+      </p>
+    {% endif %}
+    {% for part in shelves %}
+      {% include part.template with data=part.data %}
+    {% endfor %}
+  </div>
 
   <form method="post" action="{% url 'accounts:child-logout' %}">
     {% csrf_token %}

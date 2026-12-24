@@ -1,0 +1,16 @@
+{% load i18n %}{# The big hero on the card: the same layers as in the locker. The background stands still, the rest breathes. #}
+{% for layer in data.background %}{% if layer.url %}<img src="{{ layer.url }}" alt="" width="768" height="1024">{% endif %}{% endfor %}
+{% if data.hero %}
+  <div class="figure">
+    {% for layer in data.figure %}{% if layer.url %}<img src="{{ layer.url }}" alt="" width="768" height="1024">{% endif %}{% endfor %}
+  </div>
+{% elif data.heroes_offered %}
+  <p class="choose"><a class="button" href="{% url 'locker:locker' %}">{% translate "Избери герой" %}</a></p>
+{% else %}
+  <p class="choose">{% translate "Героите още се подготвят." %}</p>
+{% endif %}
+<div class="tiles">
+  {% for layer in data.background %}{% if not layer.url %}<span>{{ layer.name }}</span>{% endif %}{% endfor %}
+  {% if data.hero %}{% for layer in data.figure %}{% if not layer.url %}<span>{{ layer.name }}</span>{% endif %}{% endfor %}{% endif %}
+  {% for layer in data.layers %}{% if layer.unchecked %}{% if data.hero or forloop.first and data.background %}<span class="badge warn">{% translate "непроверена картинка" %}</span>{% endif %}{% endif %}{% endfor %}
+</div>

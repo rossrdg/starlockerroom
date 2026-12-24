@@ -1,0 +1,15 @@
+{% load i18n %}{# One window for everything new, shown once: it comes from messages. A checkbox closes it - no JavaScript. #}
+<input type="checkbox" id="rewards-close" class="unseen" autocomplete="off" aria-label="{% translate "Продължи" %}">
+<div class="rewards" role="dialog" aria-label="{% translate "Награди" %}">
+  <div class="rewards-body">
+    {% if rewards.level %}
+      <div class="reward level-up">
+        <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p>{% translate "Ново ниво" %}</p>
+        <p class="number">{{ rewards.level }}</p>
+      </div>
+    {% endif %}
+    {% for part in rewards.parts %}{% include part.template with data=part.data %}{% endfor %}
+    <label for="rewards-close" class="continue">{% translate "Продължи" %}</label>
+  </div>
+</div>

@@ -95,11 +95,40 @@ class Today:
     training_done: bool = False
 
 
+class Step(StrEnum):
+    """What the child can still do today, in the order of the day."""
+
+    STORY = "story"
+    TRAINING = "training"
+    QUIZ = "quiz"
+    HABITS = "habits"
+
+
 class Refusal(StrEnum):
     NOT_PLAYING = "not_playing"  # waiting or season over
     DAY_OVER = "day_over"  # the form was for another day - usually yesterday's, after midnight
     STORY_FIRST = "story_first"
     DONE = "done"
+
+
+def next_step(today: Today) -> Step | None:
+    """The first thing not done yet; None: everything is done, or the season is over.
+
+    An order for the eye only. It locks nothing: the evening question is open as
+    soon as the story is read, whatever this says (behaviour 135).
+    """
+    if today.screen is Screen.SEASON_OVER:
+        return None
+    playing = today.screen is Screen.PLAY
+    if playing and not today.started:
+        return Step.STORY
+    if not today.training_done:
+        return Step.TRAINING
+    if playing and not today.quiz_done:
+        return Step.QUIZ
+    if not today.habits_done:
+        return Step.HABITS
+    return None
 
 
 @dataclass(frozen=True)
