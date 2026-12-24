@@ -15,8 +15,10 @@ from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_safe
 
+from apps.content import animations
 from apps.content.models import Habit
 from apps.content.services import days_for_child, rules_for_child
 
@@ -57,3 +59,11 @@ def rule_detail(request: HttpRequest, number: int) -> HttpResponse:
     if rule is None:
         raise Http404("Няма такова правило или още не е проверено.")
     return render(request, "content/rule_detail.html", {"rule": rule})
+
+
+@staff_member_required
+@require_safe
+@xframe_options_sameorigin
+def rule_animation(request: HttpRequest, number: int) -> HttpResponse:
+    """The animation of the rule, for the frame on :func:`rule_detail`."""
+    return animations.frame(next((r for r in rules_for_child() if r.number == number), None))

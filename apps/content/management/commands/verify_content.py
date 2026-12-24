@@ -9,7 +9,8 @@ Run by the owner, after reading the text. Never by an assistant, and never to
 working, not a problem to clear.
 
 A rule of the week (slice 8c) is signed off whole: its text, legend, questions
-and the bytes of its picture. Without a picture there is nothing to sign.
+and the bytes of its picture, and of its animation if it has one (slice 11).
+Without a picture there is nothing to sign.
 """
 
 from __future__ import annotations
@@ -86,10 +87,12 @@ class Command(BaseCommand):
         if not path.is_file():
             raise CommandError(f"Липсва файл {path}.")
         today = _sign(path, rule.current_hash, reviewer)
+        what = "текст, легенда, въпроси" + (
+            ", картинка и анимация" if rule.has_animation else " и картинка"
+        )
         self.stdout.write(
             self.style.SUCCESS(
-                f"Правило {number} (текст, легенда, въпроси и картинка) е отбелязано като "
-                f"проверено от {reviewer} на {today}."
+                f"Правило {number} ({what}) е отбелязано като проверено от {reviewer} на {today}."
             )
         )
 

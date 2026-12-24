@@ -605,13 +605,34 @@ GAME_FORBIDDEN = (
 )
 
 
+#: The animation of a rule (slice 11) is drawn with SVG and CSS: no script at all,
+#: on top of everything a game may not have.
+ANIMATION_MAX_BYTES = 60 * 1024
+ANIMATION_FORBIDDEN = (
+    (re.compile(r"(?i)<script\b"), "a script - an animation is SVG and CSS only"),
+    (re.compile(r"(?i)<[^>]*\son\w+\s*="), "an event handler - an animation has no script"),
+    (re.compile(r"(?i)javascript:"), "a javascript: address"),
+)
+
+
 def game_file_problems(text: str, size: int) -> list[str]:
     """Why a game file may not be served - empty when it may."""
+    return _file_problems(text, size, "a game", GAME_MAX_BYTES, GAME_FORBIDDEN)
+
+
+def animation_file_problems(text: str, size: int) -> list[str]:
+    """Why the animation of a rule may not be served - empty when it may."""
+    return _file_problems(
+        text, size, "an animation", ANIMATION_MAX_BYTES, ANIMATION_FORBIDDEN + GAME_FORBIDDEN
+    )
+
+
+def _file_problems(text: str, size: int, what: str, limit: int, forbidden) -> list[str]:
     problems: list[str] = []
-    if size > GAME_MAX_BYTES:
-        problems.append(f"is {size // 1024} KB; a game is at most {GAME_MAX_BYTES // 1024} KB")
+    if size > limit:
+        problems.append(f"is {size // 1024} KB; {what} is at most {limit // 1024} KB")
     plain = text.replace(SVG_NAMESPACE, "")
-    for pattern, why in GAME_FORBIDDEN:
+    for pattern, why in forbidden:
         found = pattern.search(plain)
         if found:
             line = plain.count("\n", 0, found.start()) + 1
@@ -620,6 +641,16 @@ def game_file_problems(text: str, size: int) -> list[str]:
         line = text.count("\n", 0, EMOJI.search(text).start()) + 1
         problems.append(f"line {line}: an emoji - pictures are drawn, not typed")
     return problems
+
+
+def _check_animations(rules_dir: Path, rule_ids: set[str], collector: Collector) -> None:
+    """rules/rule-N.html beside rules/rule-N.toml. No file: a rule without an animation."""
+    for file in sorted(rules_dir.glob("*.html")) if rules_dir.is_dir() else []:
+        if file.stem not in rule_ids:
+            collector.add(file, "an animation without a rule beside it")
+        body = file.read_bytes()
+        for problem in animation_file_problems(body.decode("utf-8", errors="replace"), len(body)):
+            collector.add(file, problem)
 
 
 def _parse_games(
@@ -763,6 +794,7 @@ def read_content(
         if rule is not None:
             parsed.rules.append(rule)
     _check_rules(parsed.rules, season_days, collector)
+    _check_animations(rules_dir, {rule.content_id for rule in parsed.rules}, collector)
 
     parsed.games = _parse_games(
         content_dir / "games.toml",

@@ -166,6 +166,10 @@ class Rule(Reviewable):
 
     The sign-off covers the text, the legend, the questions and the bytes of the
     picture: a new picture is a new rule to check. No picture, no sign-off.
+
+    It may have an animation (slice 11): one HTML file beside its TOML. The
+    sign-off covers its bytes too - but only when there is one, so a rule without
+    an animation keeps the sign-off it has.
     """
 
     content_id = models.CharField(max_length=32, unique=True)
@@ -202,6 +206,15 @@ class Rule(Reviewable):
             return ""
         return hashlib.sha256(self.image_path.read_bytes()).hexdigest()
 
+    @property
+    def animation_path(self) -> Path:
+        """By convention, like the picture - not in the file."""
+        return Path(settings.CONTENT_DIR) / "rules" / f"{self.content_id}.html"
+
+    @property
+    def has_animation(self) -> bool:
+        return self.animation_path.is_file()
+
     def reviewable_text(self) -> str:
         parts = [
             self.title,
@@ -220,6 +233,9 @@ class Rule(Reviewable):
                 ),
             ]
         parts.append(f"image:{self.image_hash() or 'none'}")
+        if self.has_animation:
+            digest = hashlib.sha256(self.animation_path.read_bytes()).hexdigest()
+            parts.append(f"animation:{digest}")
         return "\n".join(parts)
 
     @property

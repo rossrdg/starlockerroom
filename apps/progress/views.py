@@ -22,8 +22,10 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST, require_safe
 
+from apps.content import animations
 from apps.content.models import Habit, TrainingActivity
 from apps.progress import extensions, services
 from apps.progress.forms import DayForm, HabitsForm, QuizForm, TrainingForm
@@ -307,3 +309,12 @@ def rules_rule(request: HttpRequest, number: int) -> HttpResponse:
     if rule is None:
         raise Http404
     return render(request, "progress/rule.html", {"rule": rule})
+
+
+@require_safe
+@never_cache
+@xframe_options_sameorigin
+@child_required
+def rules_animation(request: HttpRequest, number: int) -> HttpResponse:
+    """The animation of one rule, for the frame in it. A rule ahead of the child: 404."""
+    return animations.frame(services.rule_page(request.child, clock.now(), number))

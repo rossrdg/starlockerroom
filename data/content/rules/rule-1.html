@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кога е гол? · StarLockerRoom</title>
+<style>
+:root{--panel:#161b22;--line:#263041;--text:#e6edf3;--muted:#9aa7b4;--accent:#2ea043}
+*{box-sizing:border-box}
+body{margin:0;background:var(--panel);color:var(--text);font:16px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:420px;margin:0 auto}
+.heading{display:flex;align-items:center;justify-content:space-between;height:44px}
+h1{font-size:1.25rem;line-height:1.25;margin:0}
+#play{position:absolute;opacity:0;width:1px;height:1px}
+.stage{position:relative;border-radius:12px;overflow:hidden;background:#116644}
+.stage>svg{display:block;width:100%;height:auto}
+.zoomed,.verdict,.conf rect{opacity:0}
+.cam{transform:translate(15.3px,130px) scale(.45)} .roll{transform:translateY(300px)}
+.start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,20,14,.45);cursor:pointer}
+.start span{display:flex;align-items:center;gap:10px;padding:14px 24px;border-radius:999px;background:#ffd84d;color:#13202b;font-weight:700;font-size:1.15rem}
+.start svg{width:18px;height:18px;fill:#13202b}
+#play:checked~.anim .start{display:none}
+#play:focus-visible~.anim .stage{outline:3px solid #ffd84d;outline-offset:3px}
+.verdict{position:absolute;left:50%;top:3%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 18px;border-radius:999px;font-weight:800;font-size:1.3rem;white-space:nowrap;background:#ffb020;color:#13202b}
+.verdict svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.verdict.goal{background:#fff;color:#0f6b3a;font-size:1.5rem}
+.track{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}
+.bar{height:100%;background:#ffd84d;transform:scaleX(0);transform-origin:0 50%}
+.caps{display:grid;margin:8px 0 0}
+.caps p{grid-area:1/1;margin:0;font-size:1.1rem;line-height:1.35;font-weight:600;opacity:0}
+.caps .c0{opacity:1}
+.again{padding:5px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;visibility:hidden}
+#play:checked~.heading .again{visibility:visible}
+#play:checked~.anim .cam{animation:cam 20s ease-in-out both}
+#play:checked~.anim .roll{animation:roll 20s ease-in-out both}
+#play:checked~.anim .spin{animation:spin 20s ease-in-out both}
+#play:checked~.anim .zoomed{animation:zoomed 20s ease-in-out both}
+#play:checked~.anim .ring{animation:ring 20s ease-in-out both}
+#play:checked~.anim .bar{animation:bar 20s linear both}
+#play:checked~.anim .c0{animation:c0 20s ease-in-out both}
+#play:checked~.anim .c1{animation:c1 20s ease-in-out both}
+#play:checked~.anim .c2{animation:c2 20s ease-in-out both}
+#play:checked~.anim .c3{animation:c3 20s ease-in-out both}
+#play:checked~.anim .c4{animation:c4 20s ease-in-out both}
+#play:checked~.anim .c5{animation:c5 20s ease-in-out both}
+#play:checked~.anim .v0{animation:v0 20s ease-out both}
+#play:checked~.anim .v1{animation:v1 20s ease-out both}
+#play:checked~.anim .v2{animation:v2 20s ease-out both}
+#play:checked~.anim .v3{animation:v3 20s ease-out both}
+#play:checked~.anim .f0{animation:f0 20s ease-out both}
+#play:checked~.anim .f1{animation:f1 20s ease-out both}
+#play:checked~.anim .f2{animation:f2 20s ease-out both}
+#play:checked~.anim .f3{animation:f3 20s ease-out both}
+#play:checked~.anim .f4{animation:f4 20s ease-out both}
+#play:checked~.anim .f5{animation:f5 20s ease-out both}
+#play:checked~.anim .f6{animation:f6 20s ease-out both}
+#play:checked~.anim .f7{animation:f7 20s ease-out both}
+#play:checked~.anim .f8{animation:f8 20s ease-out both}
+#play:checked~.anim .f9{animation:f9 20s ease-out both}
+@keyframes cam{0.0%{transform:translate(15.3px,130px) scale(.45)}14.0%{transform:translate(15.3px,130px) scale(.45)}19.0%{transform:translate(-1284px,207px) scale(4)}100.0%{transform:translate(-1284px,207px) scale(4)}}
+@keyframes roll{0.0%{transform:translateY(300px)}6.0%{transform:translateY(300px)}14.0%{transform:translateY(20px)}33.0%{transform:translateY(20px)}36.5%{transform:translateY(0px)}51.0%{transform:translateY(0px)}54.5%{transform:translateY(-8.5px)}69.0%{transform:translateY(-8.5px)}73.0%{transform:translateY(-17px)}100.0%{transform:translateY(-17px)}}
+@keyframes spin{0.0%{transform:translateY(0.0px)}6.0%{transform:translateY(0.0px)}14.0%{transform:translateY(-98.0px)}33.0%{transform:translateY(-98.0px)}36.5%{transform:translateY(-105.0px)}51.0%{transform:translateY(-105.0px)}54.5%{transform:translateY(-107.97px)}69.0%{transform:translateY(-107.97px)}73.0%{transform:translateY(-110.95px)}100.0%{transform:translateY(-110.95px)}}
+@keyframes zoomed{0.0%{opacity:0}18.0%{opacity:0}20.0%{opacity:1}100.0%{opacity:1}}
+@keyframes ring{0.0%{opacity:1}13.0%{opacity:1}16.0%{opacity:0}100.0%{opacity:0}}
+@keyframes bar{0.0%{transform:scaleX(0)}100.0%{transform:scaleX(1)}}
+@keyframes c0{0.0%{opacity:1}18.0%{opacity:1}19.0%{opacity:0}100.0%{opacity:0}}
+@keyframes c1{0.0%{opacity:0}19.5%{opacity:0}20.75%{opacity:1}33.0%{opacity:1}34.0%{opacity:0}100.0%{opacity:0}}
+@keyframes c2{0.0%{opacity:0}36.5%{opacity:0}37.75%{opacity:1}51.0%{opacity:1}52.0%{opacity:0}100.0%{opacity:0}}
+@keyframes c3{0.0%{opacity:0}54.5%{opacity:0}55.75%{opacity:1}69.0%{opacity:1}70.0%{opacity:0}100.0%{opacity:0}}
+@keyframes c4{0.0%{opacity:0}73.0%{opacity:0}74.25%{opacity:1}86.0%{opacity:1}87.0%{opacity:0}100.0%{opacity:0}}
+@keyframes c5{0.0%{opacity:0}87.5%{opacity:0}88.75%{opacity:1}100.0%{opacity:1}}
+@keyframes v0{0.0%{opacity:0;transform:translateX(-50%) scale(.5)}21.5%{opacity:0;transform:translateX(-50%) scale(.5)}22.75%{opacity:1;transform:translateX(-50%) scale(1.15)}23.5%{opacity:1;transform:translateX(-50%) scale(1)}32.5%{opacity:1;transform:translateX(-50%) scale(1)}33.5%{opacity:0;transform:translateX(-50%) scale(.5)}100.0%{opacity:0;transform:translateX(-50%) scale(.5)}}
+@keyframes v1{0.0%{opacity:0;transform:translateX(-50%) scale(.5)}38.0%{opacity:0;transform:translateX(-50%) scale(.5)}39.25%{opacity:1;transform:translateX(-50%) scale(1.15)}40.0%{opacity:1;transform:translateX(-50%) scale(1)}50.5%{opacity:1;transform:translateX(-50%) scale(1)}51.5%{opacity:0;transform:translateX(-50%) scale(.5)}100.0%{opacity:0;transform:translateX(-50%) scale(.5)}}
+@keyframes v2{0.0%{opacity:0;transform:translateX(-50%) scale(.5)}56.0%{opacity:0;transform:translateX(-50%) scale(.5)}57.25%{opacity:1;transform:translateX(-50%) scale(1.15)}58.0%{opacity:1;transform:translateX(-50%) scale(1)}68.5%{opacity:1;transform:translateX(-50%) scale(1)}69.5%{opacity:0;transform:translateX(-50%) scale(.5)}100.0%{opacity:0;transform:translateX(-50%) scale(.5)}}
+@keyframes v3{0.0%{opacity:0;transform:translateX(-50%) scale(.5)}74.0%{opacity:0;transform:translateX(-50%) scale(.5)}75.25%{opacity:1;transform:translateX(-50%) scale(1.15)}76.0%{opacity:1;transform:translateX(-50%) scale(1)}100.0%{opacity:1;transform:translateX(-50%) scale(1)}}
+@keyframes f0{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(-150px,60px) rotate(-450deg)}83.5%{opacity:0;transform:translate(-150px,130px) rotate(-750deg)}100.0%{opacity:0}}
+@keyframes f1{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(-115px,-25px) rotate(-345deg)}83.5%{opacity:0;transform:translate(-115px,45px) rotate(-575deg)}100.0%{opacity:0}}
+@keyframes f2{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(-80px,95px) rotate(-240deg)}83.5%{opacity:0;transform:translate(-80px,165px) rotate(-400deg)}100.0%{opacity:0}}
+@keyframes f3{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(-45px,-55px) rotate(-135deg)}83.5%{opacity:0;transform:translate(-45px,15px) rotate(-225deg)}100.0%{opacity:0}}
+@keyframes f4{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(-20px,120px) rotate(-60deg)}83.5%{opacity:0;transform:translate(-20px,190px) rotate(-100deg)}100.0%{opacity:0}}
+@keyframes f5{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(25px,-60px) rotate(75deg)}83.5%{opacity:0;transform:translate(25px,10px) rotate(125deg)}100.0%{opacity:0}}
+@keyframes f6{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(55px,100px) rotate(165deg)}83.5%{opacity:0;transform:translate(55px,170px) rotate(275deg)}100.0%{opacity:0}}
+@keyframes f7{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(85px,-30px) rotate(255deg)}83.5%{opacity:0;transform:translate(85px,40px) rotate(425deg)}100.0%{opacity:0}}
+@keyframes f8{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(120px,70px) rotate(360deg)}83.5%{opacity:0;transform:translate(120px,140px) rotate(600deg)}100.0%{opacity:0}}
+@keyframes f9{0.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.0%{opacity:0;transform:translate(0,0) rotate(0deg)}74.25%{opacity:1;transform:translate(0,0) rotate(0deg)}78.5%{opacity:1;transform:translate(150px,10px) rotate(450deg)}83.5%{opacity:0;transform:translate(150px,80px) rotate(750deg)}100.0%{opacity:0}}
+/* Less motion: the same steps, but the picture jumps from one to the next. */
+@media (prefers-reduced-motion:reduce){#play:checked~.anim *{animation-timing-function:step-end!important}.conf{display:none}}
+</style>
+</head>
+<body>
+<main>
+<input type="checkbox" id="play" autocomplete="off" aria-label="Пусни анимацията">
+<div class="heading"><h1>Кога е гол?</h1><label class="again" for="play">Отначало</label></div>
+<div class="anim">
+<div class="stage">
+<svg viewBox="0 0 360 450" role="img" aria-label="Врата, гледана отгоре. Топката минава линията на вратата на четири стъпки.">
+<defs>
+<pattern id="net" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M0 0H14M0 0V14" stroke="#fff" stroke-width="1.6" opacity=".45"/></pattern>
+<clipPath id="ball"><circle r="11"/></clipPath>
+<clipPath id="past"><rect x="300" y="-60" width="132" height="60"/></clipPath>
+<clipPath id="still"><rect x="300" y="0" width="132" height="60"/></clipPath>
+</defs>
+<g class="cam">
+<rect x="-600" y="-400" width="1950" height="412" fill="#116644"/>
+<rect x="-600" y="12" width="1950" height="130" fill="#1f9159"/><rect x="-600" y="142" width="1950" height="130" fill="#17824f"/><rect x="-600" y="272" width="1950" height="130" fill="#1f9159"/><rect x="-600" y="402" width="1950" height="130" fill="#17824f"/><rect x="-600" y="532" width="1950" height="130" fill="#1f9159"/><rect x="-600" y="662" width="1950" height="130" fill="#17824f"/><rect x="-600" y="792" width="1950" height="130" fill="#1f9159"/>
+<rect x="0" y="-190" width="732" height="190" fill="#0c4d35"/><rect x="0" y="-190" width="732" height="190" fill="url(#net)"/>
+<path d="M-6 0V-190H738V0" fill="none" stroke="#cfdcd6" stroke-width="6"/>
+<rect x="-600" y="0" width="1950" height="12" fill="#e3ece7"/>
+<rect x="-600" y="550" width="1950" height="12" fill="#e3ece7"/>
+<rect x="-12" y="0" width="12" height="12" fill="#fff" stroke="#13202b" stroke-width="2"/><rect x="732" y="0" width="12" height="12" fill="#fff" stroke="#13202b" stroke-width="2"/>
+<g transform="translate(366 0)"><g class="roll">
+<circle class="ring" r="30" fill="#ffd84d" fill-opacity=".25" stroke="#ffd84d" stroke-width="5"/>
+<ellipse cx="1.5" cy="2" rx="11.5" ry="11.5" opacity=".3"/>
+<g clip-path="url(#ball)"><circle r="11" fill="#fff"/><g class="spin" fill="#26343f"><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 -28.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 -28.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 -28.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 -19.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 -19.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 -19.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 -9.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 -9.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 -9.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 0.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 0.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 0.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 9.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 9.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 9.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 19.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 19.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 19.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 28.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 28.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 28.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 38.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 38.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 38.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 47.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 47.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 47.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 57.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 57.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 57.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 66.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 66.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 66.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 76.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 76.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 76.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 85.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 85.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 85.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 95.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 95.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 95.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 104.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 104.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 104.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 114.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 114.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 114.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 123.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 123.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 123.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 133.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 133.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 133.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 142.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 142.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 142.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 152.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 152.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 152.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 161.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 161.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 161.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-11 171.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(0 171.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(11 171.0)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(-5.5 180.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(5.5 180.5)"/><path d="M0-3.6 3.4-1.1 2.1 2.9-2.1 2.9-3.4-1.1Z" transform="translate(16.5 180.5)"/></g></g>
+<circle r="10.6" fill="none" stroke="#13202b" stroke-width=".9"/>
+</g></g>
+<g class="zoomed">
+<g clip-path="url(#past)"><g transform="translate(366 0)"><g class="roll"><circle r="11" fill="#22c55e" opacity=".6"/></g></g></g>
+<g clip-path="url(#still)"><g transform="translate(366 0)"><g class="roll"><circle r="11" fill="#ffa200" opacity=".65"/></g></g></g>
+<path d="M310 0H422" stroke="#13202b" stroke-width=".9" stroke-dasharray="3 2"/>
+</g>
+</g>
+<g class="conf" transform="translate(180 150)"><rect class="f0" x="-4" y="-6" width="8" height="12" rx="1" fill="#ffd84d"/><rect class="f1" x="-4" y="-6" width="8" height="12" rx="1" fill="#fff"/><rect class="f2" x="-4" y="-6" width="8" height="12" rx="1" fill="#6ee7a0"/><rect class="f3" x="-4" y="-6" width="8" height="12" rx="1" fill="#ffd84d"/><rect class="f4" x="-4" y="-6" width="8" height="12" rx="1" fill="#fff"/><rect class="f5" x="-4" y="-6" width="8" height="12" rx="1" fill="#6ee7a0"/><rect class="f6" x="-4" y="-6" width="8" height="12" rx="1" fill="#ffd84d"/><rect class="f7" x="-4" y="-6" width="8" height="12" rx="1" fill="#fff"/><rect class="f8" x="-4" y="-6" width="8" height="12" rx="1" fill="#6ee7a0"/><rect class="f9" x="-4" y="-6" width="8" height="12" rx="1" fill="#ffd84d"/></g>
+</svg>
+<div class="verdict v0"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg>Няма гол</div><div class="verdict v1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg>Няма гол</div><div class="verdict v2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg>Няма гол</div><div class="verdict v3 goal"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11 8 16 17 4"/></svg>Гол!</div>
+<label class="start" for="play"><span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 1 17 9 3 17Z"/></svg>Пусни</span></label>
+</div>
+<div class="track"><div class="bar"></div></div>
+<div class="caps"><p class="c0">Топката отива към вратата. Кога става гол?</p><p class="c1">Топката докосна линията.</p><p class="c2">Половината топка е минала линията.</p><p class="c3">Малка част още е над линията.</p><p class="c4">Цялата топка мина линията!</p><p class="c5">Гол е само когато <b>цялата</b> топка мине линията - между гредите и под напречната греда.</p></div>
+</div>
+</main>
+</body>
+</html>

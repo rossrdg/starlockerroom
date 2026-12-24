@@ -5,7 +5,7 @@
   #next, section.panel { scroll-margin-top: 12px; }
   .hint { text-align: center; margin: 4px 0 2px; }
   progress.xp { display: block; }
-  progress.xp + .muted { margin: 2px 0 0; }
+  progress.xp + .muted { margin-top: 2px; margin-bottom: 0; }
 
   /* The card: two faces in one cell, turned by the checkbox before them. */
   .player { position: relative; max-width: 420px; margin: 0 auto; perspective: 1400px; }
@@ -40,17 +40,25 @@
   .stats strong { display: block; font-size: 1.6rem; line-height: 1.1; }
   .stats span { font-size: .82rem; color: #c3ced9; }
   .back h2 { margin: 0 0 8px; font-size: 1.2rem; }
-  .face.back ul { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-  .back li { display: grid; grid-template-columns: 44px 1fr; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); line-height: 1.3; }
+  .face.back ul { flex: 1; display: flex; flex-direction: column; }
+  .back li { flex: 1; display: grid; grid-template-columns: 44px 1fr; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); line-height: 1.3; }
   .back li > strong { font-size: 1.5rem; color: #ffd84d; }
   .back li span { font-size: .88rem; color: #c3ced9; }
   .back li b { display: block; font-size: 1rem; color: var(--text); }
+  @media (min-width: 480px) {
+    .back li b { font-size: 1.15rem; }
+    .back li span { font-size: 1rem; }
+    .back li > strong { font-size: 1.8rem; }
+  }
   .shine { position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
     background: linear-gradient(110deg, transparent 42%, rgba(255, 255, 255, .32) 50%, transparent 58%);
     animation: shine 7s ease-in-out 1s infinite; }
 
+  /* As wide as the card, also on a wide screen. */
+  progress.xp, progress.xp + .muted, .parts { max-width: 420px; margin-left: auto; margin-right: auto; }
+
   /* The three parts of the day. */
-  .parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 16px; }
+  .parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; margin-bottom: 16px; }
   .parts a { padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); text-align: center; text-decoration: none; font-size: .95rem; line-height: 1.3; }
   .parts small { display: block; color: var(--muted); }
   .parts a.done small { color: #56d364; }

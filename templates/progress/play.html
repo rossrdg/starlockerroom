@@ -77,7 +77,7 @@
       {% if progress.rule %}
         <section class="panel">
           <p class="muted">{% translate "Следобед · Правило на седмицата" %}</p>
-          {% include "progress/_rule.html" with rule=progress.rule %}
+          {% include "progress/_rule.html" with rule=progress.rule animation="progress:rules-animation" %}
         </section>
       {% endif %}
 
