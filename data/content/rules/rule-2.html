@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Спукана топка · StarLockerRoom</title>
+<style>
+:root{--panel:#161b22;--line:#263041;--text:#e6edf3;--muted:#9aa7b4;--accent:#2ea043}
+*{box-sizing:border-box}
+body{margin:0;background:var(--panel);color:var(--text);font:16px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:420px;margin:0 auto}
+.heading{display:flex;align-items:center;justify-content:space-between;height:44px}
+h1{font-size:1.25rem;line-height:1.25;margin:0}
+#play{position:absolute;opacity:0;width:1px;height:1px}
+.stage{position:relative;border-radius:12px;overflow:hidden;background:#116644}
+.stage>svg{display:block;width:100%;height:auto}
+.flat,.newin,.zone,.boom,.hit,.verdict{opacity:0}
+.b1{transform:translate(78px,342px)}
+.b2{transform:translate(282px,140px)}
+.r1{transform:translate(122px,150px)}
+.r2{transform:translate(296px,300px)}
+.ref{transform:translate(196px,398px)}
+.old{transform:translate(90px,330px)}
+.new{transform:translate(224px,240px)}
+.shade{transform:translate(1px,1.4px)}
+.start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,20,14,.45);cursor:pointer}
+.start span{display:flex;align-items:center;gap:10px;padding:14px 24px;border-radius:999px;background:#ffd84d;color:#13202b;font-weight:700;font-size:1.15rem}
+.start svg{width:18px;height:18px;fill:#13202b}
+#play:checked~.anim .start{display:none}
+#play:focus-visible~.anim .stage{outline:3px solid #ffd84d;outline-offset:3px}
+.verdict{position:absolute;left:50%;top:3%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 18px;border-radius:999px;font-weight:800;font-size:1.3rem;white-space:nowrap;background:#ffb020;color:#13202b}
+.verdict svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.verdict.goal{background:#fff;color:#0f6b3a;font-size:1.5rem}
+.verdict.ok{background:#fff;color:#13202b}
+.track{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}
+.bar{height:100%;background:#ffd84d;transform:scaleX(0);transform-origin:0 50%}
+.caps{display:grid;margin:8px 0 0}
+.caps p{grid-area:1/1;margin:0;font-size:1.1rem;line-height:1.35;font-weight:600;opacity:0}
+.caps .c0{opacity:1}
+.again{padding:5px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;visibility:hidden}
+#play:checked~.heading .again{visibility:visible}
+#play:checked~.anim .cam{animation:cam 27.5s ease-in-out both}
+#play:checked~.anim .old{animation:old 27.5s ease-in-out both}
+#play:checked~.anim .whole{animation:whole 27.5s ease-in-out both}
+#play:checked~.anim .flat{animation:flat 27.5s ease-in-out both}
+#play:checked~.anim .new{animation:new 27.5s ease-in-out both}
+#play:checked~.anim .newin{animation:newin 27.5s ease-in-out both}
+#play:checked~.anim .shade{animation:shade 27.5s ease-in-out both}
+#play:checked~.anim .b1{animation:b1 27.5s ease-in-out both}
+#play:checked~.anim .b2{animation:b2 27.5s ease-in-out both}
+#play:checked~.anim .r1{animation:r1 27.5s ease-in-out both}
+#play:checked~.anim .r2{animation:r2 27.5s ease-in-out both}
+#play:checked~.anim .ref{animation:ref 27.5s ease-in-out both}
+#play:checked~.anim .boom{animation:boom 27.5s ease-in-out both}
+#play:checked~.anim .ringp{animation:ringp 27.5s ease-in-out both}
+#play:checked~.anim .zone{animation:zone 27.5s ease-in-out both}
+#play:checked~.anim .hit{animation:hit 27.5s ease-out both}
+#play:checked~.anim .bar{animation:bar 27.5s linear both}
+#play:checked~.anim .c0{animation:c0 27.5s ease-in-out both}
+#play:checked~.anim .c1{animation:c1 27.5s ease-in-out both}
+#play:checked~.anim .c2{animation:c2 27.5s ease-in-out both}
+#play:checked~.anim .c3{animation:c3 27.5s ease-in-out both}
+#play:checked~.anim .c4{animation:c4 27.5s ease-in-out both}
+#play:checked~.anim .c5{animation:c5 27.5s ease-in-out both}
+#play:checked~.anim .v0{animation:v0 27.5s ease-out both}
+#play:checked~.anim .v1{animation:v1 27.5s ease-out both}
+#play:checked~.anim .v2{animation:v2 27.5s ease-out both}
+#play:checked~.anim .v3{animation:v3 27.5s ease-out both}
+@keyframes cam{0%{transform:translate(0px,0px) scale(1)}8.55%{transform:translate(0px,0px) scale(1)}11.45%{transform:translate(-1440px,-1935px) scale(9)}43.64%{transform:translate(-1440px,-1935px) scale(9)}48%{transform:translate(-81.0px,-113.0px) scale(1.45)}76.73%{transform:translate(-81.0px,-113.0px) scale(1.45)}81.82%{transform:translate(0px,0px) scale(1)}100%{transform:translate(0px,0px) scale(1)}}
+@keyframes old{0%{transform:translate(90px,330px)}4.36%{transform:translate(90px,330px)}8.36%{transform:translate(180px,240px)}29.45%{transform:translate(180px,240px)}32.36%{transform:translate(136px,240px)}100%{transform:translate(136px,240px)}}
+@keyframes whole{0%{opacity:1}8.55%{opacity:1}9.27%{opacity:0}100%{opacity:0}}
+@keyframes flat{0%{opacity:0}8.55%{opacity:0}8.91%{opacity:1}32.73%{opacity:1}33.45%{opacity:0}100%{opacity:0}}
+@keyframes new{0%{transform:translate(224px,240px) scale(1)}29.82%{transform:translate(224px,240px) scale(1)}33.45%{transform:translate(180px,240px) scale(1)}45.09%{transform:translate(180px,240px) scale(1)}48.73%{transform:translate(180px,240px) scale(2.1)}70.55%{transform:translate(180px,240px) scale(2.1)}72.36%{transform:translate(180px,240px) scale(1)}73.09%{transform:translate(180px,240px) scale(1.12)}73.82%{transform:translate(180px,240px) scale(1)}76.73%{transform:translate(180px,240px) scale(1)}84%{transform:translate(262px,120px) scale(1)}100%{transform:translate(262px,120px) scale(1)}}
+@keyframes newin{0%{opacity:0}29.45%{opacity:0}29.82%{opacity:1}100%{opacity:1}}
+@keyframes shade{0%{transform:translate(1px,1.4px)}45.09%{transform:translate(1px,1.4px)}48.73%{transform:translate(5px,7px)}70.55%{transform:translate(5px,7px)}72.36%{transform:translate(1px,1.4px)}100%{transform:translate(1px,1.4px)}}
+@keyframes b1{0%{transform:translate(78px,342px)}3.64%{transform:translate(82px,336px)}4.73%{transform:translate(86px,332px)}9.45%{transform:translate(80px,340px)}100%{transform:translate(80px,340px)}}
+@keyframes b2{0%{transform:translate(282px,140px)}8.36%{transform:translate(262px,160px)}43.64%{transform:translate(262px,160px)}48.73%{transform:translate(207px,206px)}75.64%{transform:translate(207px,206px)}83.27%{transform:translate(280px,108px)}100%{transform:translate(280px,108px)}}
+@keyframes r1{0%{transform:translate(122px,150px)}8.36%{transform:translate(128px,176px)}43.64%{transform:translate(128px,176px)}48.73%{transform:translate(98px,170px)}73.09%{transform:translate(98px,170px)}81.82%{transform:translate(190px,128px)}100%{transform:translate(190px,128px)}}
+@keyframes r2{0%{transform:translate(296px,300px)}8.36%{transform:translate(276px,286px)}43.64%{transform:translate(276px,286px)}48.73%{transform:translate(278px,298px)}73.09%{transform:translate(278px,298px)}81.82%{transform:translate(292px,210px)}100%{transform:translate(292px,210px)}}
+@keyframes ref{0%{transform:translate(196px,398px)}8.36%{transform:translate(190px,360px)}43.64%{transform:translate(190px,360px)}48%{transform:translate(155px,270px)}73.09%{transform:translate(155px,270px)}78.18%{transform:translate(150px,292px)}100%{transform:translate(150px,292px)}}
+@keyframes boom{0%{opacity:0}8.36%{opacity:0}8.8%{opacity:1}14.18%{opacity:1}14.91%{opacity:0}100%{opacity:0}}
+@keyframes ringp{0%{opacity:1}7.64%{opacity:1}8.36%{opacity:0}100%{opacity:0}}
+@keyframes zone{0%{opacity:0}49.09%{opacity:0}50.55%{opacity:1}72%{opacity:1}72.73%{opacity:0}100%{opacity:0}}
+@keyframes hit{0%{opacity:0;transform:scale(.3)}72.29%{opacity:0;transform:scale(.3)}72.44%{opacity:1;transform:scale(.6)}75.27%{opacity:0;transform:scale(3.2)}100%{opacity:0}}
+@keyframes bar{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+@keyframes c0{0%{opacity:1}12.36%{opacity:1}13.09%{opacity:0}100%{opacity:0}}
+@keyframes c1{0%{opacity:0}14.18%{opacity:0}15.09%{opacity:1}29.09%{opacity:1}29.82%{opacity:0}100%{opacity:0}}
+@keyframes c2{0%{opacity:0}30.18%{opacity:0}31.09%{opacity:1}46.55%{opacity:1}47.27%{opacity:0}100%{opacity:0}}
+@keyframes c3{0%{opacity:0}49.09%{opacity:0}50%{opacity:1}71.82%{opacity:1}72.55%{opacity:0}100%{opacity:0}}
+@keyframes c4{0%{opacity:0}72.18%{opacity:0}73.09%{opacity:1}84%{opacity:1}84.73%{opacity:0}100%{opacity:0}}
+@keyframes c5{0%{opacity:0}85.09%{opacity:0}86%{opacity:1}100%{opacity:1}}
+@keyframes v0{0%{opacity:0;transform:translateX(-50%) scale(.5)}15.64%{opacity:0;transform:translateX(-50%) scale(.5)}16.55%{opacity:1;transform:translateX(-50%) scale(1.12)}17.09%{opacity:1;transform:translateX(-50%) scale(1)}28.73%{opacity:1;transform:translateX(-50%) scale(1)}29.45%{opacity:0;transform:translateX(-50%) scale(.5)}100%{opacity:0;transform:translateX(-50%) scale(.5)}}
+@keyframes v1{0%{opacity:0;transform:translateX(-50%) scale(.5)}33.82%{opacity:0;transform:translateX(-50%) scale(.5)}34.73%{opacity:1;transform:translateX(-50%) scale(1.12)}35.27%{opacity:1;transform:translateX(-50%) scale(1)}44.73%{opacity:1;transform:translateX(-50%) scale(1)}45.45%{opacity:0;transform:translateX(-50%) scale(.5)}100%{opacity:0;transform:translateX(-50%) scale(.5)}}
+@keyframes v2{0%{opacity:0;transform:translateX(-50%) scale(.5)}49.82%{opacity:0;transform:translateX(-50%) scale(.5)}50.73%{opacity:1;transform:translateX(-50%) scale(1.12)}51.27%{opacity:1;transform:translateX(-50%) scale(1)}70.91%{opacity:1;transform:translateX(-50%) scale(1)}71.64%{opacity:0;transform:translateX(-50%) scale(.5)}100%{opacity:0;transform:translateX(-50%) scale(.5)}}
+@keyframes v3{0%{opacity:0;transform:translateX(-50%) scale(.5)}73.45%{opacity:0;transform:translateX(-50%) scale(.5)}74.36%{opacity:1;transform:translateX(-50%) scale(1.12)}74.91%{opacity:1;transform:translateX(-50%) scale(1)}83.64%{opacity:1;transform:translateX(-50%) scale(1)}84.36%{opacity:0;transform:translateX(-50%) scale(.5)}100%{opacity:0;transform:translateX(-50%) scale(.5)}}
+/* Less motion: the same steps, but the picture jumps from one to the next. */
+@media (prefers-reduced-motion:reduce){#play:checked~.anim *{animation-timing-function:step-end!important}}
+</style>
+</head>
+<body>
+<main>
+<input type="checkbox" id="play" autocomplete="off" aria-label="Пусни анимацията">
+<div class="heading"><h1>Спукана топка</h1><label class="again" for="play">Отначало</label></div>
+<div class="anim">
+<div class="stage">
+<svg viewBox="0 0 360 450" role="img" aria-label="Игрище, гледано отгоре. Топката се спуква, съдията спира играта, идва здрава топка и играта продължава със спорна топка.">
+<defs><clipPath id="b"><circle r="4.9"/></clipPath></defs>
+<g class="cam">
+<rect x="-60" y="-75" width="480" height="75" fill="#17824f"/><rect x="-60" y="0" width="480" height="75" fill="#1f9159"/><rect x="-60" y="75" width="480" height="75" fill="#17824f"/><rect x="-60" y="150" width="480" height="75" fill="#1f9159"/><rect x="-60" y="225" width="480" height="75" fill="#17824f"/><rect x="-60" y="300" width="480" height="75" fill="#1f9159"/><rect x="-60" y="375" width="480" height="75" fill="#17824f"/><rect x="-60" y="450" width="480" height="75" fill="#1f9159"/>
+<path d="M-60 52H420" stroke="#e3ece7" stroke-width="4"/><path d="M110 52A70 70 0 0 0 250 52" fill="none" stroke="#e3ece7" stroke-width="4"/>
+<g fill="none" stroke="#0f6b3a" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round"><path d="M165 231q-.2-1.1-1-1.700M165.3 231v-2.200M165.6 231q.2-1 1-1.5"/><path d="M169 252q-.2-1.1-1-1.700M169.3 252v-2.200M169.6 252q.2-1 1-1.5"/><path d="M193 229q-.2-1.1-1-1.700M193.3 229v-2.200M193.6 229q.2-1 1-1.5"/><path d="M195 248q-.2-1.1-1-1.700M195.3 248v-2.200M195.6 248q.2-1 1-1.5"/><path d="M163 243q-.2-1.1-1-1.700M163.3 243v-2.200M163.6 243q.2-1 1-1.5"/><path d="M188 257q-.2-1.1-1-1.700M188.3 257v-2.200M188.6 257q.2-1 1-1.5"/><path d="M175 223q-.2-1.1-1-1.700M175.3 223v-2.200M175.6 223q.2-1 1-1.5"/><path d="M183 226q-.2-1.1-1-1.700M183.3 226v-2.200M183.6 226q.2-1 1-1.5"/><path d="M197 237q-.2-1.1-1-1.700M197.3 237v-2.200M197.6 237q.2-1 1-1.5"/><path d="M172 258q-.2-1.1-1-1.700M172.3 258v-2.200M172.6 258q.2-1 1-1.5"/></g>
+<g class="zone"><circle cx="180" cy="240" r="88" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-width="2" stroke-dasharray="6 5"/><path d="M187 247 242.2 302.2" stroke="#fff" stroke-width="1.6" stroke-dasharray="3 3"/><rect x="203" y="265" width="27" height="17" rx="8" fill="#13202b"/><text x="216.5" y="277.5" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">4 м</text></g>
+<g class="b1"><g transform="rotate(40) scale(1.35)"><ellipse cx="2" cy="3" rx="13" ry="8" opacity=".25"/><path d="M-9-3-11 5M9-3 11 5" stroke="#eab08a" stroke-width="4" stroke-linecap="round"/><rect x="-12" y="-6" width="24" height="12" rx="6" fill="#2f7bff" stroke="#103a8c" stroke-width="1.4"/><circle r="5.6" fill="#3a2516" stroke="#1b1410" stroke-width=".8"/><path d="M-3.4 4A5.2 5.2 0 0 0 3.4 4" fill="none" stroke="#eab08a" stroke-width="2"/></g></g><g class="r1"><g transform="rotate(-20) scale(1.35)"><ellipse cx="2" cy="3" rx="13" ry="8" opacity=".25"/><path d="M-9-3-11 5M9-3 11 5" stroke="#eab08a" stroke-width="4" stroke-linecap="round"/><rect x="-12" y="-6" width="24" height="12" rx="6" fill="#e5383b" stroke="#7d1517" stroke-width="1.4"/><circle r="5.6" fill="#1f1712" stroke="#1b1410" stroke-width=".8"/><path d="M-3.4 4A5.2 5.2 0 0 0 3.4 4" fill="none" stroke="#eab08a" stroke-width="2"/></g></g><g class="r2"><g transform="rotate(110) scale(1.35)"><ellipse cx="2" cy="3" rx="13" ry="8" opacity=".25"/><path d="M-9-3-11 5M9-3 11 5" stroke="#eab08a" stroke-width="4" stroke-linecap="round"/><rect x="-12" y="-6" width="24" height="12" rx="6" fill="#e5383b" stroke="#7d1517" stroke-width="1.4"/><circle r="5.6" fill="#1f1712" stroke="#1b1410" stroke-width=".8"/><path d="M-3.4 4A5.2 5.2 0 0 0 3.4 4" fill="none" stroke="#eab08a" stroke-width="2"/></g></g><g class="b2"><g transform="rotate(45) scale(1.35)"><ellipse cx="2" cy="3" rx="13" ry="8" opacity=".25"/><path d="M-9-3-11 5M9-3 11 5" stroke="#eab08a" stroke-width="4" stroke-linecap="round"/><rect x="-12" y="-6" width="24" height="12" rx="6" fill="#2f7bff" stroke="#103a8c" stroke-width="1.4"/><circle r="5.6" fill="#3a2516" stroke="#1b1410" stroke-width=".8"/><path d="M-3.4 4A5.2 5.2 0 0 0 3.4 4" fill="none" stroke="#eab08a" stroke-width="2"/></g></g>
+<g class="ref"><g transform="rotate(25) scale(1.35)"><ellipse cx="2" cy="3" rx="13" ry="8" opacity=".25"/><path d="M-9-3-11 5M9-3 11 5" stroke="#eab08a" stroke-width="4" stroke-linecap="round"/><rect x="-12" y="-6" width="24" height="12" rx="6" fill="#ffd84d" stroke="#5b4a08" stroke-width="1.4"/><path d="M-6-6V6M6-6V6" stroke="#13202b" stroke-width="2"/><circle r="5.6" fill="#2a2a2a" stroke="#1b1410" stroke-width=".8"/><path d="M-3.4 4A5.2 5.2 0 0 0 3.4 4" fill="none" stroke="#eab08a" stroke-width="2"/></g></g>
+<g class="old"><circle class="ringp" r="13" fill="#ffd84d" fill-opacity=".25" stroke="#ffd84d" stroke-width="2.5"/><g class="whole"><circle cx="1" cy="1.4" r="5" opacity=".3"/><circle r="5" fill="#fff"/><g fill="#26343f" clip-path="url(#b)"><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(0 -4.6) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(4.4 -1.4) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(2.7 3.7) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(-2.7 3.7) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(-4.4 -1.4) rotate(36)"/><path d="M0-1.7V-3.2M1.6-.5 3-.9M1 1.4 1.8 2.6M-1 1.4-1.8 2.6M-1.6-.5-3-.9" stroke="#26343f" stroke-width=".25"/></g><circle r="4.85" fill="none" stroke="#13202b" stroke-width=".4"/><path d="M-3.2-2.2A4 4 0 0 1-1-3.7" fill="none" stroke="#fff" stroke-width=".5" stroke-linecap="round" opacity=".8"/></g><g class="flat"><ellipse cx=".6" cy="1.2" rx="5.8" ry="4.2" opacity=".3"/><path d="M-5.4.6C-6-1.6-4.2-2.6-3.4-3.6-2-4.8-.6-3.4.8-3.9 2.8-4.7 4.4-3 4.8-1.6 5.9-.6 5.8 1.6 4.4 2.5 3.4 4 1.6 3.2.2 3.7-1.8 4.6-3.6 3.6-4.2 2.5-4.9 2.1-5.3 1.4-5.4.6Z" fill="#d5dbde" stroke="#13202b" stroke-width=".4"/>
+<path d="M-3.4.4C-2.6-1.7-.4-2.1 1.2-1.7 2.9-1.3 3.7.1 3 1.1 2 2.4-.6 2.5-2 2-2.9 1.7-3.6 1.2-3.4.4Z" fill="#a9b3b8"/>
+<path d="M-4.2-1.2-2.5-2.2-1.9-.9-3.1-.1ZM1.7-3.1 3.6-2.5 3-1.4 1.5-1.8ZM2.8 1.4 4.2.9 3.7 2.3 2.4 2.7ZM-1.9 2.5-.4 2.3-.7 3.4-2 3.4Z" fill="#26343f"/>
+<path d="M-4.6 1.3C-3.4 1.1-3 1.7-2 2M4.9-.5C3.9-.3 3.5-.8 2.8-1.1M.1 3.4C.2 2.8-.1 2.5.2 2.2" fill="none" stroke="#7b878d" stroke-width=".3" stroke-linecap="round"/>
+<path d="M-1.6-.4-.7.3-.1-.5.6.4 1.3-.3 2 .5" fill="none" stroke="#13202b" stroke-width=".55" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+<g transform="translate(180 240)"><circle class="hit" r="7" fill="none" stroke="#ffd84d" stroke-width="1.6"/></g>
+<g class="new"><g class="newin"><g class="shade"><circle r="5" opacity=".3"/></g><circle r="5" fill="#fff"/><g fill="#26343f" clip-path="url(#b)"><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(0 -4.6) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(4.4 -1.4) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(2.7 3.7) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(-2.7 3.7) rotate(36)"/><path d="M0-1.7 1.6-.5 1 1.4-1 1.4-1.6-.5Z" transform="translate(-4.4 -1.4) rotate(36)"/><path d="M0-1.7V-3.2M1.6-.5 3-.9M1 1.4 1.8 2.6M-1 1.4-1.8 2.6M-1.6-.5-3-.9" stroke="#26343f" stroke-width=".25"/></g><circle r="4.85" fill="none" stroke="#13202b" stroke-width=".4"/><path d="M-3.2-2.2A4 4 0 0 1-1-3.7" fill="none" stroke="#fff" stroke-width=".5" stroke-linecap="round" opacity=".8"/></g></g>
+<g class="boom"><g transform="translate(180 240) scale(1.350)"><path d="M0-9 2.4-4.6 7-7.4 5.8-2.6 11-1.6 6.6 1.6 9.4 6 4.4 5 3.6 9.6 0 6.2-3.6 9.6-4.4 5-9.4 6-6.6 1.6-11-1.6-5.8-2.6-7-7.4-2.4-4.6Z" fill="#ffd84d" stroke="#13202b" stroke-width=".6" stroke-linejoin="round"/><text y="1.7" text-anchor="middle" font-size="5" font-weight="800" fill="#13202b">ПУК!</text></g></g>
+</g></svg>
+<div class="verdict v0"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg>Стоп!</div><div class="verdict v1 ok"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11 8 16 17 4"/></svg>Здрава топка</div><div class="verdict v2 ok">Спорна топка</div><div class="verdict v3 goal"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11 8 16 17 4"/></svg>Играй!</div>
+<label class="start" for="play"><span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 1 17 9 3 17Z"/></svg>Пусни</span></label>
+</div>
+<div class="track"><div class="bar"></div></div>
+<div class="caps"><p class="c0">Сините си подават топката...</p><p class="c1">Пук! Топката се спука. Съдията спира играта.</p><p class="c2">Идва здрава топка. Съдията разрешава смяната.</p><p class="c3">Съдията я пуска за играч от сините - те бяха с топката. Всички други стоят на поне 4&nbsp;м.</p><p class="c4">Топката докосна земята - играта продължава!</p><p class="c5">Спукана топка: играта спира, идва здрава топка и продължаваме със <b>спорна топка</b>.</p></div>
+</div>
+</main>
+</body>
+</html>
