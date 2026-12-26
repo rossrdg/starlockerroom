@@ -40,9 +40,9 @@ name = "Липсващи парчета"
 description = "Пъзел с топката от правило 2. Намери липсващите парчета - внимавай с тези, които само приличат."
 day = 13
 rule = 2
-checked_by = ""
-checked_on = ""
-checked_hash = ""
+checked_by = "Rosen Gurgov"
+checked_on = "2026-12-26"
+checked_hash = "a08c30061131729d93c5e25bc686a8d0584af794f64ca5ac4601951d27962ce5"
 
 [[game]]
 id = "penalties"
